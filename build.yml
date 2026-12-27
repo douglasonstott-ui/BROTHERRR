@@ -1,0 +1,26 @@
+name: Build Brother
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - if: runner.os == 'macOS'
+        run: cd build/Brother_artefacts/Release && zip -ry ../../../Brother-mac.zip VST3 AU Standalone
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with: { name: Brother-mac, path: Brother-mac.zip }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Brother-windows
+          path: |
+            build/Brother_artefacts/Release/VST3
+            build/Brother_artefacts/Release/Standalone
