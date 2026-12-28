@@ -1,16 +1,28 @@
-name: Build Brother
+
+name: Build Crush
+
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S brother -B build
-      - run: cmake --build build --config Release --parallel 4
-      - run: ctest --test-dir build -C Release --output-on-failure
-      - uses: actions/upload-artifact@v4
+
+      - name: Configure Crush
+        run: cmake -S Crush -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Crush
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Run Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload Crush
+        uses: actions/upload-artifact@v4
         with:
-          name: Brother-windows
+          name: Crush-windows
           path: |
             build/Brother_artefacts/Release/VST3
             build/Brother_artefacts/Release/Standalone
