@@ -19,6 +19,13 @@ inline double timeCoef(double ms, double sr) { return std::exp(-1.0 / (std::max(
 inline double blackman(double x) { return 0.42 - 0.5 * std::cos(2 * kPi * x) + 0.08 * std::cos(4 * kPi * x); }
 inline double sinc(double x) { return std::abs(x) < 1e-12 ? 1.0 : std::sin(kPi * x) / (kPi * x); }
 
+// Filter sum with four running totals, so the processor can work on several taps at once (n is a multiple of 4).
+inline double dot(const double* a, const double* b, int n) {
+    double s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    for (int i = 0; i < n; i += 4) { s0 += a[i] * b[i]; s1 += a[i+1] * b[i+1]; s2 += a[i+2] * b[i+2]; s3 += a[i+3] * b[i+3]; }
+    return (s0 + s1) + (s2 + s3);
+}
+
 // ---------------------------------------------------------------- 2x oversampled saturation
 // Half-band filters: half the taps are zero, so this is cheap. Delay is exactly kLatency samples.
 class Saturator {
@@ -43,19 +50,26 @@ public:
     double processWith(double x, Shape shape) {
         in[(size_t) pos] = in[(size_t) (pos + kHalf)] = x;
         const double* w = in.data() + pos + 1;                 // oldest .. newest
-        double mid = 0;
-        for (int i = 0; i < kHalf; ++i) mid += h[(size_t) i] * w[i];
+        const double mid = dot(h.data(), w, kHalf);
         const double a = shape(w[kHalf / 2 - 1]);              // the two 2x-rate samples, in time order
         const double b = shape(mid);
         even[(size_t) pos] = a;                                // delayed to meet the filtered branch
         odd[(size_t) pos] = odd[(size_t) (pos + kHalf)] = b;
         const double* o = odd.data() + pos + 1;
-        double f = 0;
-        for (int i = 0; i < kHalf; ++i) f += h[(size_t) i] * o[i];
+        const double f = dot(h.data(), o, kHalf);
         const double now = 0.5 * (even[(size_t) ((pos + kHalf - (kHalf / 2 - 1)) % kHalf)] + f);
         const double out = last; last = now;                   // pad to a whole 64 samples
         pos = (pos + 1) % kHalf;
         return out;
+    }
+
+    // Keeps the history current without filtering, for a saturator whose output is not being used.
+    void idle(double x) {
+        in[(size_t) pos] = in[(size_t) (pos + kHalf)] = x;
+        even[(size_t) pos] = x;
+        odd[(size_t) pos] = odd[(size_t) (pos + kHalf)] = x;
+        last = adaa = x;
+        pos = (pos + 1) % kHalf;
     }
 
     double process(double x, double amount, double asym, double ref = 1.0) {
@@ -205,8 +219,8 @@ public:
         const double sc2 = cSlow(800, sr);
         slow = sc2 * slow + (1 - sc2) * want;
         if (p.model != CompModel::Chad) rel *= 1.0 + std::min(slow / 8.0, 0.75);
-        if (p.autoAttack && want - gr > 4) att = std::max(att * 0.15, 0.3);
-        if (p.autoRelease && gr - want > 4) rel *= 0.3;
+        if (p.autoAttack && want - gr > 2) att = std::max(att * 0.15, 0.3);
+        if (p.autoRelease && gr - want > 2) rel *= 0.3;
         const double c = want > gr ? cAtt(att, sr) : cRel(std::round(rel), sr);
         gr = c * gr + (1 - c) * want;
         meter = p.on ? gr : 0;
@@ -268,7 +282,7 @@ struct BandParams { bool on = false; FilterType type = FilterType::Bell; double 
 class Equaliser {
 public:
     void prepare(double s) { sr = s; reset(); }
-    void reset() { for (auto& b : st) for (auto& f : b) f.reset(); count = 0; primed = false; }
+    void reset() { for (auto& b : st) for (auto& f : b) f.reset(); made = {}; count = 0; primed = false; }
 
     void process(double& l, double& r, const std::array<BandParams, kBands>& bands, double tiltDb) {
         if (count == 0) update(bands, tiltDb);
@@ -290,11 +304,15 @@ private:
             s.q += a * (b.q - s.q);
             if (b.on && !active[i]) { st[i][0].reset(); st[i][1].reset(); }
             active[i] = b.on;
-            co[i] = SvfCoefs::make(b.type, s.freq, s.q, s.gain, sr);
+            const std::array<double, 4> key { (double) b.type, s.freq, s.q, s.gain };
+            if (b.on && key != made[(size_t) i]) { made[(size_t) i] = key; co[i] = SvfCoefs::make(b.type, s.freq, s.q, s.gain, sr); }
         }
         tilt += a * (tiltDb - tilt);
-        co[kBands]     = SvfCoefs::make(FilterType::LowShelf,  900, 0.4, -tilt, sr);
-        co[kBands + 1] = SvfCoefs::make(FilterType::HighShelf, 900, 0.4,  tilt, sr);
+        if (!primed || tilt != madeTilt) {
+            madeTilt = tilt;
+            co[kBands]     = SvfCoefs::make(FilterType::LowShelf,  900, 0.4, -tilt, sr);
+            co[kBands + 1] = SvfCoefs::make(FilterType::HighShelf, 900, 0.4,  tilt, sr);
+        }
         active[kBands] = active[kBands + 1] = true;
         primed = true;
     }
@@ -305,6 +323,8 @@ private:
     std::array<std::array<Svf, 2>, kBands + 2> st {};
     std::array<bool, kBands + 2> active {};
     std::array<BandParams, kBands> sm {};
+    std::array<std::array<double, 4>, kBands> made {};
+    double madeTilt = 0;
 };
 
 // ---------------------------------------------------------------- SMOOTH: spectral resonance suppressor
@@ -447,6 +467,7 @@ struct LimParams {
     int optoSc = 0;                          // 0 flat, 1 = 100 Hz, 2 = 200 Hz
     double fetDb = 0, fetAttackMs = 1;       // Slam: how far below the ceiling the FET stage starts
     double transient = 0, width = 1;         // Future
+    double lookMs = 4;                       // look-ahead, up to 8 ms; latency stays the same
 };
 
 // Look-ahead true-peak limiter. It always runs: switching the limiter section off
@@ -457,7 +478,8 @@ public:
 
     void prepare(double s) {
         sr = s;
-        look = std::max(8, (int) std::lround(0.004 * sr));
+        maxLook = std::max(16, (int) std::lround(0.008 * sr));
+        look = std::clamp((int) std::lround(0.004 * sr), 8, maxLook);
         for (int ph = 0; ph < 3; ++ph) {
             const double frac = (ph + 1) / 4.0;
             for (int k = 0; k < 2 * kDet; ++k) {
@@ -466,20 +488,20 @@ public:
             }
         }
         for (auto& d : delay) d.assign((size_t) latency() + 1, 0.0);
-        ringG.assign((size_t) look, 1.0);
-        ringR.assign((size_t) look, 1.0);
-        dqV.assign((size_t) look + 1, 1.0);
-        dqI.assign((size_t) look + 1, 0);
+        for (auto* v : { &needRing, &relRing, &gainRing }) v->assign((size_t) maxLook, 1.0);
+        dqV.assign((size_t) maxLook + 1, 1.0);
+        dqI.assign((size_t) maxLook + 1, 0);
         reset();
     }
-    int latency() const { return look - 1 + kDet + Saturator::kLatency; }
+    int latency() const { return maxLook - 1 + kDet + Saturator::kLatency; }
 
     void reset() {
         for (auto& s : sat) s.reset();
         for (auto& h : hist) h.fill(0);
         for (auto& d : delay) std::fill(d.begin(), d.end(), 0.0);
-        std::fill(ringG.begin(), ringG.end(), 1.0);
-        std::fill(ringR.begin(), ringR.end(), 1.0);
+        for (auto* v : { &needRing, &relRing, &gainRing }) std::fill(v->begin(), v->end(), 1.0);
+        hold = 1; lift = 0;
+        cHoldA = cHoldR = cLiftA = cLiftR = {};
         rsum = look; rel = 1; opto = 0; lastInter = 0; n = 0; head = tail = 0; pos = 0; dpos = 0; meter = 0;
         cOptoA = cOptoR = cRel = cFetA = cFetR = cFast = cSlowT = {}; gIn = gColor = gCeil = gOut = gWidth = {};
         for (auto& f : scF) f.reset();
@@ -491,6 +513,8 @@ public:
 
     void process(double& l, double& r, const LimParams& p) {
         const bool on = p.on;
+        const int wanted = std::clamp((int) std::lround(p.lookMs * 0.001 * sr), 8, maxLook);
+        if (wanted != look) setLook(wanted);
         double in = dbToGain(gIn(on ? p.input : 0.0));
         const double ceilingDb = gCeil(p.ceilingDb);
         double color = on ? p.color : 0.0, releaseMs = p.releaseMs;
@@ -521,10 +545,11 @@ public:
             const double cf = cFast(8.0, sr), cs = cSlowT(120.0, sr);
             fast = std::max(pk, cf * fast + (1 - cf) * pk);
             slowEnv = cs * slowEnv + (1 - cs) * pk;
-            if (p.transient > 0 && slowEnv > 1e-4) {      // lift onsets back up
-                const double lift = dbToGain(4.0 * p.transient * std::clamp((fast / (slowEnv * 2.5)) - 1.0, 0.0, 1.0));
-                a *= lift; b *= lift;
-            }
+            double goal = 0;                              // lift onsets back up, smoothly
+            if (p.transient > 0 && slowEnv > 1e-4) goal = 3.0 * p.transient * std::clamp((fast / (slowEnv * 2.5)) - 1.0, 0.0, 1.0);
+            const double cl = goal > lift ? cLiftA(3.0, sr) : cLiftR(60.0, sr);
+            lift = goal + cl * (lift - goal);
+            if (lift > 0.001) { const double gl = dbToGain(lift); a *= gl; b *= gl; }
             const double width = gWidth(p.width), m = 0.5 * (a + b), s = 0.5 * (a - b) * width;
             a = m + s; b = m - s;
         }
@@ -546,8 +571,7 @@ public:
             const double* w = h.data() + pos + 1;            // oldest .. newest
             centre = std::max(centre, std::abs(w[kDet - 1]));
             for (const auto& ph : fir) {
-                double s = 0;
-                for (int k = 0; k < 2 * kDet; ++k) s += ph[(size_t) k] * w[k];
+                const double s = dot(ph.data(), w, 2 * kDet);
                 inter = std::max(inter, std::abs(s));
             }
         }
@@ -556,27 +580,34 @@ public:
         lastInter = inter;
 
         const double ceil = dbToGain(ceilingDb);
-        const double target = ceil * 0.989;                  // 0.1 dB safety margin for true peak
+        const double target = ceil * 0.980;                  // 0.18 dB safety margin for true peak
         const double need = peak > target ? target / peak : 1.0;
 
         // Sliding minimum over the look-ahead window.
-        const int cap = look + 1;
-        while (head != tail && dqV[(size_t) ((tail + cap - 1) % cap)] >= need) tail = (tail + cap - 1) % cap;
-        dqV[(size_t) tail] = need; dqI[(size_t) tail] = n; tail = (tail + 1) % cap;
-        if (dqI[(size_t) head] <= n - look) head = (head + 1) % cap;
+        const size_t slot = (size_t) (n % maxLook);
+        needRing[slot] = need;
+        push(need, n);
+        while (dqI[(size_t) head] <= n - look) head = (head + 1) % (maxLook + 1);
         const double held = dqV[(size_t) head];
 
         const double rc = cRel(releaseMs, sr);
         rel = std::min(held, 1.0 + (rel - 1.0) * rc);
-        const size_t ri = (size_t) (n % look);
-        rsum += rel - ringR[ri];
-        ringR[ri] = rel;
-        const double gain = std::min(1.0, rsum / look);
+        double use = rel;
+        if (on && p.model == LimModel::Future) {      // a second, slower stage rides sustained level to stop pumping
+            const double ch = held < hold ? cHoldA(60.0, sr) : cHoldR(500.0, sr);
+            hold = held + ch * (hold - held);
+            use = std::min(rel, hold);
+        } else hold = 1.0;
+        rsum += use - relRing[(size_t) ((n - look + maxLook) % maxLook)];
+        relRing[slot] = use;
+        gainRing[slot] = std::min(1.0, rsum / look);
+        // A shorter window is delayed to match, so the latency never changes.
+        const double gain = gainRing[(size_t) ((n - (maxLook - look) + maxLook) % maxLook)];
         ++n;
         meter = -gainToDb(gain) + opto + fet;
 
         const int size = (int) delay[0].size();
-        const int lag = look - 1 + kDet;
+        const int lag = maxLook - 1 + kDet;
         std::array<double, 2> y;
         for (int ch = 0; ch < 2; ++ch) {
             delay[(size_t) ch][(size_t) dpos] = x[(size_t) ch];
@@ -588,6 +619,22 @@ public:
         l = y[0]; r = y[1];
     }
 private:
+    void push(double need, long long at) {
+        const int cap = maxLook + 1;
+        while (head != tail && dqV[(size_t) ((tail + cap - 1) % cap)] >= need) tail = (tail + cap - 1) % cap;
+        dqV[(size_t) tail] = need; dqI[(size_t) tail] = at; tail = (tail + 1) % cap;
+    }
+    void setLook(int samples) {
+        look = samples;
+        head = tail = 0;
+        rsum = 0;
+        for (int i = look; i > 0; --i) {
+            const long long at = n - i;
+            const size_t slot = (size_t) ((at + maxLook) % maxLook);
+            if (at >= 0) push(needRing[slot], at);
+            rsum += relRing[slot];
+        }
+    }
     double sr = 48000, rsum = 1, rel = 1, opto = 0, lastInter = 0, meter = 0;
     int look = 192, pos = 0, dpos = 0, head = 0, tail = 0;
     long long n = 0;
@@ -601,25 +648,30 @@ private:
     std::array<std::array<double, 2 * kDet>, 3> fir {};
     std::array<std::array<double, 4 * kDet>, 2> hist {};
     std::array<std::vector<double>, 2> delay;
-    std::vector<double> ringG, ringR, dqV;
+    std::vector<double> needRing, relRing, gainRing, dqV;
+    int maxLook = 384;
+    double hold = 1, lift = 0;
+    Coef cHoldA, cHoldR, cLiftA, cLiftR;
     std::vector<long long> dqI;
 };
 
 // ---------------------------------------------------------------- DREAMCATCHER
-// Two fast dynamic shelves that only duck the lows (under 150 Hz) and the top (over 4 kHz)
-// when they pile up. With no reduction the signal passes untouched.
+// Gentle pre-compression cleanup: two dynamic shelves that ease the lows (under 150 Hz) and the top
+// (over 4 kHz) only when they stick out from the rest of the mix. Never more than 6 dB, slow to let go.
 class Dreamcatcher {
 public:
+    static constexpr double kMaxDb = 6.0;
     void prepare(double s) {
         sr = s;
         lpC = SvfCoefs::make(FilterType::HighCut, 150, 0.707, 0, sr);
         hpC = SvfCoefs::make(FilterType::LowCut, 4000, 0.707, 0, sr);
-        atkLo = timeCoef(8, sr); relLo = timeCoef(140, sr); atkHi = timeCoef(1.0, sr); relHi = timeCoef(70, sr);
+        atkLo = timeCoef(30, sr); relLo = timeCoef(350, sr); atkHi = timeCoef(5, sr); relHi = timeCoef(220, sr);
+        gAtkLo = timeCoef(25, sr / 8); gRelLo = timeCoef(300, sr / 8); gAtkHi = timeCoef(8, sr / 8); gRelHi = timeCoef(180, sr / 8);
         reset();
     }
     void reset() {
         for (auto* a : { &lp, &hp, &lo, &hi }) for (auto& f : *a) f.reset();
-        envLo = envHi = grLo = grHi = amt = 0; count = 0; on = false;
+        envLo = envHi = allLo = allHi = grLo = grHi = amt = 0; count = 0; on = false;
     }
     double lowReductionDb() const { return grLo; }
     double highReductionDb() const { return grHi; }
@@ -628,13 +680,23 @@ public:
         if (amount <= 0 && !on) return;
         on = true;
         amt += 0.002 * (amount - amt);
-        const double a = std::max(std::abs(lp[0].process(l, lpC)), std::abs(lp[1].process(r, lpC)));
-        const double b = std::max(std::abs(hp[0].process(l, hpC)), std::abs(hp[1].process(r, hpC)));
-        envLo = a + (a > envLo ? atkLo : relLo) * (envLo - a);
-        envHi = b + (b > envHi ? atkHi : relHi) * (envHi - b);
+        const double a = lp[0].process(l, lpC), b = lp[1].process(r, lpC);
+        const double c = hp[0].process(l, hpC), d = hp[1].process(r, hpC);
+        const double low = a * a + b * b, high = c * c + d * d, all = l * l + r * r;
+        // Each band is compared with the whole signal measured the same way, so level does not matter.
+        const double kl = low > envLo ? atkLo : relLo, kh = high > envHi ? atkHi : relHi;
+        envLo = low + kl * (envLo - low);    allLo = all + kl * (allLo - all);
+        envHi = high + kh * (envHi - high);  allHi = all + kh * (allHi - all);
         if (count == 0) {
-            grLo = std::clamp((gainToDb(envLo) - (-4.0 - 22.0 * amt)) * 0.75, 0.0, 14.0 * amt);
-            grHi = std::clamp((gainToDb(envHi) - (-10.0 - 26.0 * amt)) * 0.75, 0.0, 12.0 * amt);
+            auto target = [this](double band, double whole, double margin) {
+                if (whole < 1.0e-6) return 0.0;                              // leave near silence alone
+                const double over = 10.0 * std::log10((band + 1.0e-12) / whole) - margin;
+                const double soft = over <= -3 ? 0.0 : over >= 3 ? over : (over + 3) * (over + 3) / 12.0;
+                return std::min(soft * 0.7, kMaxDb) * amt;
+            };
+            const double wl = target(envLo, allLo, -2.0 - 4.0 * amt), wh = target(envHi, allHi, -8.0 - 6.0 * amt);
+            grLo = wl + (wl > grLo ? gAtkLo : gRelLo) * (grLo - wl);
+            grHi = wh + (wh > grHi ? gAtkHi : gRelHi) * (grHi - wh);
             loC = SvfCoefs::make(FilterType::LowShelf, 150, 0.707, -grLo, sr);
             hiC = SvfCoefs::make(FilterType::HighShelf, 4500, 0.707, -grHi, sr);
             if (amount <= 0 && amt < 0.001) { reset(); return; }
@@ -644,7 +706,8 @@ public:
         r = hi[1].process(lo[1].process(r, loC), hiC);
     }
 private:
-    double sr = 48000, atkLo = 0, relLo = 0, atkHi = 0, relHi = 0, envLo = 0, envHi = 0, grLo = 0, grHi = 0, amt = 0;
+    double sr = 48000, atkLo = 0, relLo = 0, atkHi = 0, relHi = 0, gAtkLo = 0, gRelLo = 0, gAtkHi = 0, gRelHi = 0;
+    double envLo = 0, envHi = 0, allLo = 0, allHi = 0, grLo = 0, grHi = 0, amt = 0;
     int count = 0;
     bool on = false;
     SvfCoefs lpC, hpC, loC, hiC;
@@ -657,6 +720,7 @@ struct BuffParams {
     bool on = false;
     SatStyle style = SatStyle::Area51;
     double sat = 0, color = 0.5, hpHz = 20, warmth = 0, air = 0;     // sat, color, warmth, air are 0..1
+    double mix = 1;                                                  // how much of the saturation is blended in
 };
 
 class Buffs {
@@ -664,7 +728,7 @@ public:
     void prepare(double s) { sr = s; reset(); }
     void reset() {
         for (auto& c : ch) c = {};
-        satG = colG = warmG = airG = {}; count = 0;
+        satG = colG = warmG = airG = mixG = {}; count = 0; awake = 0;
     }
     void process(double& l, double& r, const BuffParams& p) {
         const double sat = satG(p.on ? p.sat : 0.0), color = colG(p.color);
@@ -672,19 +736,25 @@ public:
         if (count == 0) design(p, color, warm, air);
         count = (count + 1) % 32;
         double v[2] = { l, r };
+        const bool idle = sat < 1.0e-5;
+        awake = idle ? 0 : std::min(awake + 1, 256);
+        const double blend = mixG(p.mix) * std::min(1.0, sat * 12.0) * std::clamp((awake - 128) / 128.0, 0.0, 1.0);
         for (int i = 0; i < 2; ++i) {
             auto& c = ch[(size_t) i];
             // Only the change made by the saturator is filtered by COLOR and added back.
             double in = c.hp.process(v[i], hpC);
             in = c.tiltLo.process(c.tiltHi.process(in, preHi), preLo);
-            const double shaped = c.sat.run(in, sat, p.style);
+            double shaped = in;
+            if (idle) c.sat.os.idle(in); else shaped = c.sat.run(in, sat, p.style);
             double diff = shaped - c.delayDry(in);                    // harmonics and compression only
+            if (idle) diff = 0;
             diff = c.postHi.process(c.postLo.process(diff, postLo), postHi);
             diff = c.soften.process(diff, softC);
-            double y = c.delayMain(v[i]) + diff * std::min(1.0, sat * 12.0);
+            double y = c.delayMain(v[i]) + diff * blend;
             y = c.warm.process(y, warmC);
             y = c.warmTop.process(y, warmTopC);
             y = c.air.process(y, airC);
+            y = c.airDip.process(y, airDipC);
             v[i] = y;
         }
         l = v[0]; r = v[1];
@@ -733,7 +803,7 @@ private:
     };
     struct Channel {
         Shaper sat;
-        Svf hp, tiltLo, tiltHi, postLo, postHi, soften, warm, warmTop, air;
+        Svf hp, tiltLo, tiltHi, postLo, postHi, soften, warm, warmTop, air, airDip;
         std::array<double, kLatency> a {}, b {};
         int i = 0, j = 0;
         double delayDry(double x)  { const double y = a[(size_t) i]; a[(size_t) i] = x; i = (i + 1) % kLatency; return y; }
@@ -747,15 +817,16 @@ private:
         postLo  = SvfCoefs::make(FilterType::LowShelf, 450, 0.5, 4.0 * dark - 8.0 * bright, sr);
         postHi  = SvfCoefs::make(FilterType::HighShelf, 5000, 0.5, 5.0 * bright - 10.0 * dark, sr);
         softC   = SvfCoefs::make(FilterType::HighCut, 17000 + 3000 * bright, 0.6, 0, sr);
-        warmC   = SvfCoefs::make(FilterType::Bell, 220, 0.55, 3.5 * warm, sr);
-        warmTopC = SvfCoefs::make(FilterType::HighShelf, 7000, 0.5, -2.0 * warm, sr);
-        airC    = SvfCoefs::make(FilterType::HighShelf, 14000, 0.6, 6.0 * air, sr);
+        warmC   = SvfCoefs::make(FilterType::Bell, 320, 1.5, 4.5 * warm, sr);          // body, not boom
+        warmTopC = SvfCoefs::make(FilterType::HighShelf, 9000, 0.5, -1.0 * warm, sr);
+        airC    = SvfCoefs::make(FilterType::HighShelf, 12000, 0.95, 10.0 * air, sr);  // sheen above 10k
+        airDipC = SvfCoefs::make(FilterType::Bell, 8000, 1.1, -2.0 * air, sr);         // keeps the harsh zone down
     }
     double sr = 48000;
-    int count = 0;
-    Glide satG, colG, warmG, airG;
+    int count = 0, awake = 0;
+    Glide satG, colG, warmG, airG, mixG;
     std::array<Channel, 2> ch;
-    SvfCoefs hpC, preLo, preHi, postLo, postHi, softC, warmC, warmTopC, airC;
+    SvfCoefs hpC, preLo, preHi, postLo, postHi, softC, warmC, warmTopC, airC, airDipC;
 };
 
 // ---------------------------------------------------------------- loudness meter (ITU-R BS.1770 style)

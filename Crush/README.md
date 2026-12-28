@@ -21,7 +21,7 @@ then rescan plugins. Settings saved with the old plugin may not carry over.
 - Double-click a knob to reset it. Click the loudness meter to restart the reading.
 - Presets are starting points. Set the input or threshold to suit your mix.
 - Ceiling tops out at -0.6 dB. Use -1 dB for streaming; MP3/AAC conversion can still overshoot.
-- Latency is about 51 ms (your DAW compensates on playback; it is too slow for live monitoring).
+- Latency is about 55 ms (your DAW compensates on playback; it is too slow for live monitoring).
 
 ## About the models
 The hardware-style modes are original approximations, not measured from or endorsed by any

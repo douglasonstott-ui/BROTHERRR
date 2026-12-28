@@ -145,6 +145,23 @@ int main() {
             printf("style %d sat %3.0f%%: 2nd %6.1f dB, 3rd %6.1f dB, level %+.1f dB, fold-back %6.1f dB\n", style, amt * 100, h2, h3, lv, alHi);
             if (alHi > -45) ++failures;
         }
+    // Look-ahead: every setting, and switching between them mid-song, must hold the ceiling.
+    {
+        const double looks[] = { 0.2, 1, 2, 4, 8 };
+        for (int model = 0; model < 3; ++model)
+        {
+            Limiter m; m.prepare(48000); LimParams p; p.model = (LimModel) model; p.input = 18; p.releaseMs = 5;
+            std::mt19937 g(7); std::uniform_real_distribution<double> u(-1, 1); double worst = 0;
+            for (int n = 0; n < 240000; ++n)
+            {
+                p.lookMs = looks[(n / 3001) % 5];
+                double l = (n % 977 < 40 ? 1.0 : 0.3) * u(g), r = (n % 1499 < 3 ? 1.0 : 0.2) * u(g);
+                m.process(l, r, p); worst = std::max({ worst, std::abs(l), std::abs(r) });
+            }
+            printf("limiter %d, look-ahead switching: peak %.2f dBFS\n", model, gainToDb(worst));
+            if (worst > dbToGain(-1.0) + 1e-9) ++failures;
+        }
+    }
     // DREAMCATCHER: ducks loud lows and highs, leaves the midrange alone.
     for (double f : { 60.0, 1000.0, 9000.0 }) {
         Engine e; e.prepare(48000); Params p; p.comp.on = false; p.lim.on = false; p.dream = 0.7;
@@ -152,7 +169,7 @@ int main() {
         for (int n = 0; n < 48000; ++n) { double l = 0.4 * std::sin(2 * kPi * f * n / 48000.0), r = l; e.process(l, r, p); if (n > 24000) s2 += l * l; }
         const double db = 10 * std::log10(s2 / 23999 / 0.08);
         printf("dreamcatcher at %5.0f Hz: %+.1f dB\n", f, db);
-        if (f == 1000 ? std::abs(db) > 1.0 : db > -3) ++failures;
+        if (f == 1000 ? std::abs(db) > 1.0 : (db > -2 || db < -6.5)) ++failures;   // gentle: never over 6 dB
     }
     {   // loudness meter: a full scale 997 Hz tone in one channel reads -3.01 LUFS
         Loudness m; m.prepare(48000);

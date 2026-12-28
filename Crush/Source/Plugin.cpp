@@ -10,8 +10,8 @@ using APVTS = AudioProcessorValueTreeState;
 
 static String bandId (int b, const char* what) { return "b" + String (b) + what; }
 
-namespace P { enum Id { dream, eqPos, buffsOn, satStyle, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, laIn, laInTrim, laRel, laOut, laOutTrim, laTrans, laXfmr, laWidth, laWidthOn, laBypass, irVu, tilt, smooth, count }; }
-static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "laIn", "laInTrim", "laRel", "laOut", "laOutTrim", "laTrans", "laXfmr", "laWidth", "laWidthOn", "laBypass", "irVu", "tilt", "smooth" };
+namespace P { enum Id { dream, eqPos, buffsOn, satStyle, satMix, laLook, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, laIn, laInTrim, laRel, laOut, laOutTrim, laTrans, laXfmr, laWidth, laWidthOn, laBypass, irVu, tilt, smooth, count }; }
+static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "satMix", "laLook", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "laIn", "laInTrim", "laRel", "laOut", "laOutTrim", "laTrans", "laXfmr", "laWidth", "laWidthOn", "laBypass", "irVu", "tilt", "smooth" };
 
 static APVTS::ParameterLayout makeLayout()
 {
@@ -36,12 +36,13 @@ static APVTS::ParameterLayout makeLayout()
     flag ("buffsOn", "Buffs On", false);
     choice ("satStyle", "Saturation Style", { "Area51", "Analog", "Tube" }, 0);
     num ("sat", "Area51", 0.0f, 100.0f, 25.0f, 0, 1.0f, "%");
+    num ("satMix", "Saturation Mix", 0.0f, 100.0f, 100.0f, 0, 1.0f, "%");
     num ("satColor", "Color", 0.0f, 100.0f, 50.0f, 0, 1.0f, "");
     num ("satHp", "Sat High Pass", 20.0f, 1000.0f, 20.0f, 150, 1.0f, "Hz");
     num ("warmth", "Warmth", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
     num ("air", "Air", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
     flag ("compOn", "Comp On", true);
-    choice ("compModel", "Comp Model", { "Manly", "Hard", "Chad" }, 0);
+    choice ("compModel", "Comp Model", { "Manly", "Thicc", "Girth" }, 0);
     num ("drive", "Drive", 0.0f, 100.0f, 20.0f, 0, 1.0f, "%");
     num ("mix", "Mix", 0.0f, 100.0f, 100.0f, 0, 1.0f, "%");
     num ("width", "Width", 0.0f, 150.0f, 100.0f, 0, 1.0f, "%");
@@ -52,30 +53,30 @@ static APVTS::ParameterLayout makeLayout()
     num ("muOut", "Manly Output", -12.0f, 12.0f, 0.0f, 0, 0.1f, "dB");
     choice ("muMode", "Manly Mode", { "COMPRESS", "LIMIT" }, 0);
     choice ("muHp", "Manly HP SC", { "OUT", "IN" }, 1);
-    choice ("irIn", "Hard Input", { "-12 dB", "-10 dB", "-8 dB", "-6 dB", "-4 dB", "-2 dB", "0 dB", "+2 dB", "+4 dB", "+6 dB", "+8 dB", "+10 dB", "+12 dB" }, 6);
-    choice ("irOut", "Hard Output", { "-12 dB", "-10 dB", "-8 dB", "-6 dB", "-4 dB", "-2 dB", "0 dB", "+2 dB", "+4 dB", "+6 dB", "+8 dB", "+10 dB", "+12 dB" }, 6);
-    num ("irThresh", "Hard Threshold", 0.0f, 40.0f, 18.0f, 0, 1.0f, "");
-    choice ("irBias", "Hard Tube Bias", { "LOW", "MID", "HIGH" }, 0);
-    choice ("irAttack", "Hard Attack", { "1 Fast", "2", "3", "4", "5", "6 Slow" }, 2);
-    choice ("irRelease", "Hard Release", { "1 Fast", "2", "3", "4", "5", "6 Slow" }, 2);
-    choice ("irRect", "Hard Rectifier", { "1mF Ge", "2mF Ge", "3.3mF LED", "330nF Si", "220nF Ge", "100nF Ge/Si" }, 3);
-    choice ("irSc", "Hard SC EQ", { "OFF", "EQ1 LP", "EQ2 HP", "EQ3 BP", "EQ4" }, 0);
-    choice ("irTone", "Hard Tone", { "TAPE ROLL", "BYPASS", "AIRBASS" }, 1);
-    num ("alThresh", "Chad Threshold", -40.0f, 0.0f, -18.0f, 0, 0.1f, "dB");
-    num ("alAttack", "Chad Attack", 0.1f, 130.0f, 20.0f, 20, 0.1f, "ms");
-    num ("alRelease", "Chad Release", 20.0f, 1500.0f, 250.0f, 300, 1.0f, "ms");
-    num ("alRatio", "Chad Ratio", 1.1f, 10.0f, 2.0f, 3, 0.1f, ": 1");
-    num ("alGain", "Chad Gain", -6.0f, 18.0f, 0.0f, 0, 0.1f, "dB");
-    num ("alScFreq", "Chad SC Freq", 20.0f, 500.0f, 80.0f, 100, 1.0f, "Hz");
-    num ("alNvGain", "Chad Niveau Gain", -4.0f, 4.0f, 0.0f, 0, 0.1f, "dB");
-    num ("alNvFreq", "Chad Niveau Freq", 100.0f, 5000.0f, 700.0f, 700, 1.0f, "Hz");
-    num ("alClip", "Chad Soft Clip", -12.0f, 0.0f, 0.0f, 0, 0.1f, "dB");
-    flag ("alFf", "Chad Feed Forward", false);
-    flag ("alAutoA", "Chad Auto Fast Attack", false);
-    flag ("alAutoR", "Chad Auto Fast Release", true);
-    flag ("alXfmr", "Chad Transformer", false);
-    flag ("alClipOn", "Chad Soft Clip On", false);
-    flag ("alNvOn", "Chad Niveau On", false);
+    choice ("irIn", "Thicc Input", { "-12 dB", "-10 dB", "-8 dB", "-6 dB", "-4 dB", "-2 dB", "0 dB", "+2 dB", "+4 dB", "+6 dB", "+8 dB", "+10 dB", "+12 dB" }, 6);
+    choice ("irOut", "Thicc Output", { "-12 dB", "-10 dB", "-8 dB", "-6 dB", "-4 dB", "-2 dB", "0 dB", "+2 dB", "+4 dB", "+6 dB", "+8 dB", "+10 dB", "+12 dB" }, 6);
+    num ("irThresh", "Thicc Threshold", 0.0f, 40.0f, 18.0f, 0, 1.0f, "");
+    choice ("irBias", "Thicc Tube Bias", { "LOW", "MID", "HIGH" }, 0);
+    choice ("irAttack", "Thicc Attack", { "1 Fast", "2", "3", "4", "5", "6 Slow" }, 2);
+    choice ("irRelease", "Thicc Release", { "1 Fast", "2", "3", "4", "5", "6 Slow" }, 2);
+    choice ("irRect", "Thicc Rectifier", { "1mF Ge", "2mF Ge", "3.3mF LED", "330nF Si", "220nF Ge", "100nF Ge/Si" }, 3);
+    choice ("irSc", "Thicc SC EQ", { "OFF", "EQ1 LP", "EQ2 HP", "EQ3 BP", "EQ4" }, 0);
+    choice ("irTone", "Thicc Tone", { "TAPE ROLL", "BYPASS", "AIRBASS" }, 1);
+    num ("alThresh", "Girth Threshold", -40.0f, 0.0f, -18.0f, 0, 0.1f, "dB");
+    num ("alAttack", "Girth Attack", 0.1f, 130.0f, 20.0f, 20, 0.1f, "ms");
+    num ("alRelease", "Girth Release", 20.0f, 1500.0f, 250.0f, 300, 1.0f, "ms");
+    num ("alRatio", "Girth Ratio", 1.1f, 10.0f, 2.0f, 3, 0.1f, ": 1");
+    num ("alGain", "Girth Gain", -6.0f, 18.0f, 0.0f, 0, 0.1f, "dB");
+    num ("alScFreq", "Girth SC Freq", 20.0f, 500.0f, 80.0f, 100, 1.0f, "Hz");
+    num ("alNvGain", "Girth Niveau Gain", -4.0f, 4.0f, 0.0f, 0, 0.1f, "dB");
+    num ("alNvFreq", "Girth Niveau Freq", 100.0f, 5000.0f, 700.0f, 700, 1.0f, "Hz");
+    num ("alClip", "Girth Soft Clip", -12.0f, 0.0f, 0.0f, 0, 0.1f, "dB");
+    flag ("alFf", "Girth Feed Forward", false);
+    flag ("alAutoA", "Girth Auto Fast Attack", false);
+    flag ("alAutoR", "Girth Auto Fast Release", true);
+    flag ("alXfmr", "Girth Transformer", false);
+    flag ("alClipOn", "Girth Soft Clip On", false);
+    flag ("alNvOn", "Girth Niveau On", false);
     flag ("limOn", "Limiter On", true);
     choice ("limModel", "Limiter Model", { "Full", "Slam", "Future" }, 0);
     num ("ceiling", "Ceiling", -6.0f, -0.6f, -1.0f, 0, 0.1f, "dB");
@@ -87,25 +88,26 @@ static APVTS::ParameterLayout makeLayout()
     flag ("bmClip", "Full Clip", false);
     num ("slIn", "Slam Input", 0.0f, 20.0f, 0.0f, 0, 1.0f, "dB");
     num ("slOut", "Slam Output", -10.0f, 10.0f, 0.0f, 0, 1.0f, "dB");
-    num ("slElop", "Slam ELOP Threshold", 0.0f, 26.0f, 8.0f, 0, 1.0f, "");
+    num ("slElop", "Slam ELOP Threshold", 0.0f, 26.0f, 20.0f, 0, 1.0f, "");
     choice ("slRatio", "Slam Ratio", { "10:1", "5:1", "3:1", "2:1", "AUTO HF" }, 2);
     choice ("slSc", "Slam SC Hz", { "FLAT", "100", "200" }, 0);
-    num ("slFet", "Slam FET Threshold", 0.0f, 10.0f, 4.0f, 0, 0.5f, "");
+    num ("slFet", "Slam FET Threshold", 0.0f, 10.0f, 8.0f, 0, 0.5f, "");
     choice ("slAttack", "Slam Attack", { "VF", "F", "M" }, 1);
     choice ("slRel", "Slam Release", { "CLIP", "10 ms", "25 ms", "50 ms", "100 ms", "200 ms", "300 ms", "500 ms", "800 ms", "1.2 s", "2 s" }, 5);
-    num ("slDrive", "Slam Tube Drive", 0.0f, 100.0f, 20.0f, 0, 1.0f, "%");
+    num ("slDrive", "Slam Tube Drive", 0.0f, 100.0f, 5.0f, 0, 1.0f, "%");
     choice ("slVu", "Slam VU Source", { "GR", "I/P", "O/P" }, 0);
     num ("laIn", "Future Input Gain", 0.0f, 20.0f, 0.0f, 0, 2.0f, "dB");
     num ("laInTrim", "Future Input Trim", -2.0f, 2.0f, 0.0f, 0, 0.2f, "dB");
-    choice ("laRel", "Future Release", { "2 ms", "5 ms", "10 ms", "25 ms", "50 ms", "100 ms" }, 3);
+    choice ("laRel", "Future Release", { "2 ms", "5 ms", "10 ms", "25 ms", "50 ms", "100 ms" }, 4);
     num ("laOut", "Future Output Gain", -10.0f, 10.0f, 0.0f, 0, 2.0f, "dB");
     num ("laOutTrim", "Future Output Trim", -2.0f, 2.0f, 0.0f, 0, 0.2f, "dB");
     num ("laTrans", "Future Dynamic Transient", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
     flag ("laXfmr", "Future Transformer", true);
     choice ("laWidth", "Future Width", { "1", "2", "3", "4", "5", "6" }, 1);
     flag ("laWidthOn", "Future Width On", false);
+    choice ("laLook", "Future Lookahead", { "0.2 ms", "1 ms", "2 ms", "4 ms", "8 ms" }, 3);
     flag ("laBypass", "Future Limiter Bypass", false);
-    choice ("irVu", "Hard VU Source", { "GR", "0 dB", "+10 dB" }, 0);
+    choice ("irVu", "Thicc VU Source", { "GR", "0 dB", "+10 dB" }, 0);
     num ("tilt", "Tilt", -6.0f, 6.0f, 0.0f, 0, 0.1f, "dB");
     num ("smooth", "Smooth", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
 
@@ -212,7 +214,7 @@ public:
             const double inputs[] = { -8, -4, -2, -1, 0, 1, 2, 4, 8 }, recovery[] = { 8000, 4000, 600, 400, 200 };
             c.inDb = inputs[jlimit (0, 8, n (P::muIn))];
             c.threshold = -36 + 3.6 * v (P::muThresh);
-            c.attackMs = 25 + 4.5 * v (P::muAttack);
+            c.attackMs = 70 - 4.5 * v (P::muAttack);       // clockwise is faster, as on the unit
             c.releaseMs = recovery[jlimit (0, 4, n (P::muRecovery))];
             c.outDb = v (P::muOut);
             c.limitMode = on (P::muMode);
@@ -254,7 +256,7 @@ public:
         p.dream = v (P::dream) / 100;
         p.eqPost = n (P::eqPos) == 1;
         p.buffs = { on (P::buffsOn), (brother::SatStyle) n (P::satStyle), v (P::sat) / 100, v (P::satColor) / 100,
-                    v (P::satHp), v (P::warmth) / 100, v (P::air) / 100 };
+                    v (P::satHp), v (P::warmth) / 100, v (P::air) / 100, v (P::satMix) / 100 };
 
         auto& m = p.lim;
         m.on = on (P::limOn);
@@ -274,17 +276,19 @@ public:
             m.input = v (P::slIn); m.output = v (P::slOut);
             m.optoDb = (26 - v (P::slElop)) * 0.6;
             m.optoRatio = ratios[jlimit (0, 4, n (P::slRatio))]; m.optoAutoHf = n (P::slRatio) == 4; m.optoSc = n (P::slSc);
-            m.fetDb = v (P::slFet) * 1.2; m.fetAttackMs = attacks[jlimit (0, 2, n (P::slAttack))];
+            m.fetDb = (10 - v (P::slFet)) * 1.2;          // counter-clockwise limits more
+            m.fetAttackMs = attacks[jlimit (0, 2, n (P::slAttack))];
             m.releaseMs = rel[jlimit (0, 10, n (P::slRel))]; m.clip = n (P::slRel) == 0;
             m.color = v (P::slDrive) / 100; m.asym = 1.0;
         }
         else
         {
-            const double rel[] = { 2, 5, 10, 25, 50, 100 };
+            const double rel[] = { 2, 5, 10, 25, 50, 100 }, looks[] = { 0.2, 1, 2, 4, 8 };
+            m.lookMs = looks[jlimit (0, 4, n (P::laLook))];
             m.input = v (P::laIn) + v (P::laInTrim); m.output = v (P::laOut) + v (P::laOutTrim);
             m.releaseMs = rel[jlimit (0, 5, n (P::laRel))];
             m.transient = v (P::laTrans) / 100;
-            m.color = on (P::laXfmr) ? 0.18 : 0.0; m.asym = 0.4;
+            m.color = on (P::laXfmr) ? 0.07 : 0.0; m.asym = 0.4;
             m.width = on (P::laWidthOn) ? 0.9 + 0.1 * (n (P::laWidth) + 1) : 1.0;
             if (on (P::laBypass)) { m.transient = 0; m.input = jmin (m.input, 0.0); }
         }
@@ -337,60 +341,52 @@ struct Theme
     Colour skyTop, skyBottom, flame, accent, textTop, textBottom, capTop, capBottom, selected, ink, panel, glow, core;
 };
 static const Theme kHulk { false,
-    Colour (0xffff4a10), Colour (0xff6a0303), Colour (0xffffd000), Colour (0xffffe100), Colour (0xfffffa50), Colour (0xffffc800),
-    Colour (0xffff3b30), Colour (0xff9c0610), Colour (0xffd4141c), Colour (0xff160303), Colour (0xcc180406),
-    Colour (0xffff9a00), Colour (0xfffff8c8) };
+    Colour (0xff2a0202), Colour (0xff000000), Colour (0xffff5a1e), Colour (0xffff2e1c), Colour (0xfffff0ea), Colour (0xffff6a48),
+    Colour (0xff2c0a0a), Colour (0xff000000), Colour (0xff8c0806), Colour (0xff060000), Colour (0xbc040000),
+    Colour (0xffff1406), Colour (0xffffe0d4) };
 static const Theme kHollywood { true,
-    Colour (0xff0a1c4a), Colour (0xff000004), Colour (0xff1450d0), Colour (0xff4cbcff), Colour (0xfff2faff), Colour (0xff48aaff),
-    Colour (0xff1d3562), Colour (0xff04060d), Colour (0xff0a52d8), Colour (0xff010206), Colour (0xd0020409),
-    Colour (0xff1466ff), Colour (0xffe4f4ff) };
+    Colour (0xff05040e), Colour (0xff000000), Colour (0xff6a58ff), Colour (0xff9a86ff), Colour (0xfff2efff), Colour (0xff8890ff),
+    Colour (0xff100e1c), Colour (0xff000000), Colour (0xff201650), Colour (0xff000001), Colour (0xd4000001),
+    Colour (0xff6a34ff), Colour (0xffece4ff) };
 
-// Jagged electric arc between two points (midpoint displacement with forks).
-static void makeArc (std::vector<Path>& out, Point<float> a, Point<float> b, float jag, Random& rng, int forks)
+// A plasma-globe filament: a soft, writhing tendril. Changing the phase makes it drift.
+static Path filament (Point<float> a, Point<float> b, float sway, float phase)
 {
-    std::vector<Point<float>> pts { a, b };
-    for (float amount = jag; amount > 1.2f; amount *= 0.55f)
-    {
-        std::vector<Point<float>> next;
-        for (size_t i = 0; i + 1 < pts.size(); ++i)
-        {
-            const auto d = pts[i + 1] - pts[i];
-            const float len = jmax (0.001f, d.getDistanceFromOrigin());
-            const Point<float> normal (-d.y / len, d.x / len);
-            next.push_back (pts[i]);
-            next.push_back ((pts[i] + pts[i + 1]) * 0.5f + normal * ((rng.nextFloat() - 0.5f) * 2.0f * amount));
-        }
-        next.push_back (pts.back());
-        pts.swap (next);
-    }
+    const auto d = b - a;
+    const float len = jmax (1.0f, d.getDistanceFromOrigin());
+    const Point<float> normal (-d.y / len, d.x / len);
+    const int steps = jlimit (10, 90, (int) (len / 6.0f));
     Path path;
-    path.startNewSubPath (pts[0]);
-    for (size_t i = 1; i < pts.size(); ++i) path.lineTo (pts[i]);
-    out.push_back (path);
-    for (int f = 0; f < forks; ++f)
+    path.startNewSubPath (a);
+    for (int i = 1; i <= steps; ++i)
     {
-        const auto from = pts[(size_t) rng.nextInt ((int) pts.size() - 1)];
-        const auto dir = (b - a).rotatedAboutOrigin ((rng.nextBool() ? 1.0f : -1.0f) * (0.4f + rng.nextFloat() * 0.7f));
-        makeArc (out, from, from + dir * (0.18f + rng.nextFloat() * 0.25f), jag * 0.45f, rng, forks > 3 ? 1 : 0);
+        const float t = i / (float) steps;
+        const float grip = std::sin (MathConstants<float>::pi * jmin (0.93f, t));      // held at the core and the glass
+        const float wave = std::sin (t * 7.0f + phase) + 0.55f * std::sin (t * 17.0f - phase * 1.7f + 1.3f)
+                         + 0.25f * std::sin (t * 41.0f + phase * 2.3f);
+        path.lineTo (a + d * t + normal * (sway * grip * wave * 0.6f));
+    }
+    return path;
+}
+
+static void drawFilament (Graphics& g, const Theme& t, const Path& path, float width, float alpha)
+{
+    const std::pair<float, Colour> layers[] = { { 7.0f, t.glow.withAlpha (0.13f) }, { 3.2f, t.glow.withAlpha (0.38f) },
+                                                { 1.5f, t.accent.withAlpha (0.9f) }, { 0.55f, t.core } };
+    for (auto& [mult, colour] : layers)
+    {
+        g.setColour (colour.withMultipliedAlpha (alpha));
+        g.strokePath (path, PathStrokeType (width * mult, PathStrokeType::curved, PathStrokeType::rounded));
     }
 }
 
-static void drawArc (Graphics& g, const Theme& t, Point<float> a, Point<float> b, float width, int seed, int forks = 6)
+// The hot spot where a filament meets the glass.
+static void drawSpark (Graphics& g, const Theme& t, Point<float> at, float radius, float alpha)
 {
-    Random rng (seed);
-    std::vector<Path> paths;
-    makeArc (paths, a, b, a.getDistanceFrom (b) * 0.11f, rng, forks);
-    for (size_t i = 0; i < paths.size(); ++i)
-    {
-        const float w = i == 0 ? width : width * 0.45f;
-        const std::pair<float, Colour> layers[] = { { 7.0f, t.glow.withAlpha (0.10f) }, { 3.2f, t.glow.withAlpha (0.35f) },
-                                                    { 1.5f, t.glow.brighter (0.4f) }, { 0.6f, t.core } };
-        for (auto& [mult, colour] : layers)
-        {
-            g.setColour (colour);
-            g.strokePath (paths[i], PathStrokeType (w * mult, PathStrokeType::mitered, PathStrokeType::rounded));
-        }
-    }
+    ColourGradient glow (t.core.withAlpha (alpha), at.x, at.y, t.glow.withAlpha (0.0f), at.x + radius, at.y, true);
+    glow.addColour (0.3, t.accent.withAlpha (0.75f * alpha));
+    g.setGradientFill (glow);
+    g.fillEllipse (Rectangle<float> (radius * 2, radius * 2).withCentre (at));
 }
 
 // Brush lettering with torn, spiky edges and a heavy black outline.
@@ -467,21 +463,18 @@ struct BrotherLook : LookAndFeel_V4
         g.setColour (Colours::white.withAlpha ((hot ? 0.45f : 0.22f) * alpha));
         g.drawEllipse (cap.reduced (0.5f), 1.0f);
 
-        // Pointer: a small electric arc from the centre to the rim.
-        const float len = cap.getWidth() * 0.47f, z = len * 0.13f;
-        Path zap;
-        zap.startNewSubPath (c.x, c.y);
-        zap.lineTo (c.x - z, c.y - len * 0.30f);
-        zap.lineTo (c.x + z * 0.8f, c.y - len * 0.48f);
-        zap.lineTo (c.x - z * 0.7f, c.y - len * 0.74f);
-        zap.lineTo (c.x, c.y - len);
-        zap.applyTransform (AffineTransform::rotation (angle, c.x, c.y));
-        const std::pair<float, Colour> layers[] = { { 9.0f, theme.glow.withAlpha (0.35f) }, { 4.0f, theme.accent }, { 1.5f, theme.core } };
-        for (auto& [width, colour] : layers)
+        // Pointer: a plasma filament from the core to the glass, with two faint strays.
+        const float len = cap.getWidth() * 0.46f;
+        const float seed = (float) (s.getWidth() * 7 + s.getX());
+        for (int i = 0; i < 2; ++i)
         {
-            g.setColour (colour.withMultipliedAlpha (alpha));
-            g.strokePath (zap, PathStrokeType (width, PathStrokeType::mitered, PathStrokeType::rounded));
+            const auto stray = c.getPointOnCircumference (len * 0.92f, angle + (i == 0 ? 2.25f : -1.9f));
+            drawFilament (g, theme, filament (c, stray, len * 0.20f, seed + 2.0f * (float) i + pos * 9.0f), jmax (0.6f, len * 0.018f), 0.30f * alpha);
         }
+        const auto tip = c.getPointOnCircumference (len, angle);
+        drawFilament (g, theme, filament (c, tip, len * 0.14f, seed + pos * 12.0f), jmax (1.1f, len * 0.045f), alpha);
+        drawSpark (g, theme, c, len * 0.34f, 0.85f * alpha);
+        drawSpark (g, theme, tip, len * 0.26f, alpha);
     }
 
     void drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down) override
@@ -623,7 +616,7 @@ struct Analyzer : Component
     void paint (Graphics& g) override
     {
         const float W = (float) getWidth(), H = (float) getHeight();
-        g.fillAll (Colour (0xff12030a));
+        g.fillAll (themeOf (*this).dark ? Colour (0xff010104) : Colour (0xff050000));
         g.setFont (FontOptions (11.0f));
         for (float f : { 50.f, 100.f, 200.f, 500.f, 1000.f, 2000.f, 5000.f, 10000.f })
         {
@@ -829,25 +822,19 @@ struct EqPage : Component
 };
 
 // ============================================================== meters
-// Electric arcs and glow that grow with the amount of compression.
-static void drawPlasma (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount, Random& rng)
+// Plasma filaments and glow that grow with the amount of compression.
+static void drawPlasma (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount)
 {
-    const int bolts = 1 + (int) (amount * 4.0f);
-    for (int n = 0; n < bolts; ++n)
+    const float time = (float) std::fmod (Time::getMillisecondCounterHiRes() * 0.001, 1000.0);
+    const int strands = 2 + (int) (amount * 4.0f);
+    for (int n = 0; n < strands; ++n)
     {
-        const float a = a0 + rng.nextFloat() * (a1 - a0);
-        const auto to = from.getPointOnCircumference (radius * (0.7f + 0.3f * rng.nextFloat()), a);
-        Path z;
-        z.startNewSubPath (from);
-        for (int i = 1; i <= 7; ++i)
-        {
-            auto q = from + (to - from) * (i / 7.0f);
-            if (i < 7) q += Point<float> (rng.nextFloat() - 0.5f, rng.nextFloat() - 0.5f) * (6.0f + 10.0f * amount);
-            z.lineTo (q);
-        }
-        g.setColour (t.glow.withAlpha (0.20f + 0.35f * amount)); g.strokePath (z, PathStrokeType (3.0f + 4.0f * amount));
-        g.setColour (t.core.withAlpha (0.45f + 0.55f * amount)); g.strokePath (z, PathStrokeType (1.0f));
+        const float drift = 0.5f + 0.5f * std::sin (time * (0.7f + 0.23f * (float) n) + (float) n * 2.4f);
+        const auto to = from.getPointOnCircumference (radius * 0.96f, a0 + drift * (a1 - a0));
+        drawFilament (g, t, filament (from, to, 5.0f + 9.0f * amount, time * 2.6f + (float) n * 1.9f), 0.7f + 0.9f * amount, 0.45f + 0.55f * amount);
+        drawSpark (g, t, to, 4.0f + 8.0f * amount, 0.4f + 0.6f * amount);
     }
+    drawSpark (g, t, from.translated (0, -radius * 0.2f), 10.0f + 18.0f * amount, 0.5f * amount);
 }
 
 // Moving-needle meter.
@@ -881,11 +868,11 @@ struct VuMeter : Component
             g.setColour (t.glow.withAlpha (amount * 0.22f));
             g.drawRoundedRectangle (r.expanded ((float) i * 2.0f), 12, 3.0f);
         }
-        const auto face = t.dark ? Colour (0xff071126) : Colour (0xfffbe7b0);
-        const auto ink = t.dark ? Colour (0xffd8ecff) : Colour (0xff1c0b04);
+        const auto face = t.dark ? Colour (0xff05040c) : Colour (0xff100202);
+        const auto ink = t.dark ? Colour (0xffd8d2ff) : Colour (0xffffd2c4);
         g.setColour (face.interpolatedWith (t.glow, amount * 0.45f));
         g.fillRoundedRectangle (r, 10);
-        g.setColour (Colours::black); g.drawRoundedRectangle (r, 10, 3.0f);
+        g.setColour (t.accent.withAlpha (0.55f)); g.drawRoundedRectangle (r, 10, 1.6f);
 
         const Point<float> pivot (r.getCentreX(), r.getBottom() + r.getHeight() * 0.10f);
         const float radius = r.getHeight() * 0.86f;
@@ -893,7 +880,7 @@ struct VuMeter : Component
         for (float vu : { -20.f, -10.f, -7.f, -5.f, -3.f, -2.f, -1.f, 0.f, 1.f, 2.f, 3.f })
         {
             const float a = angleFor (vu);
-            g.setColour (vu > 0 ? Colour (0xffd4141c) : ink);
+            g.setColour (vu > 0 ? t.flame.brighter (0.3f) : ink);
             g.drawLine ({ pivot.getPointOnCircumference (radius, a), pivot.getPointOnCircumference (radius + 6, a) }, 1.5f);
             if (vu != -2.f && vu != 2.f)
                 g.drawText (String (std::abs ((int) vu)), Rectangle<float> (22, 12).withCentre (pivot.getPointOnCircumference (radius + 13, a)), Justification::centred);
@@ -905,14 +892,13 @@ struct VuMeter : Component
         Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (r.toNearestInt());
         const float a = angleFor (needle);
-        if (gr > 0.2f) drawPlasma (g, t, pivot, radius, a - 0.18f - amount * 0.5f, a + 0.18f + amount * 0.5f, amount, rng);
-        g.setColour (t.dark ? t.core : Colour (0xff160303));
+        if (gr > 0.2f) drawPlasma (g, t, pivot, radius, a - 0.18f - amount * 0.5f, a + 0.18f + amount * 0.5f, amount);
+        g.setColour (t.core);
         g.drawLine ({ pivot, pivot.getPointOnCircumference (radius + 5, a) }, 2.2f);
     }
     float gr = 0, needle = 0, drawn = 99;
     int source = 0;
     bool wasLive = false;
-    Random rng;
 };
 
 // Segmented LED bar.
@@ -983,19 +969,20 @@ struct Faceplate : Component
 struct CompPage : Component
 {
     CompPage (BrotherProcessor& pr)
-        : p (pr), model (pr.state, "compModel", { "Manly", "Hard", "Chad" }), power (pr.state, "compOn", "COMP ON"),
+        : p (pr), model (pr.state, "compModel", { "Manly", "Thicc", "Girth" }), power (pr.state, "compOn", "COMP ON"),
           mu (pr.state), iron (pr.state), alpha (pr.state), extras (pr.state),
           buffs (pr.state), buffsButton (pr.state, "buffsOn", "BUFFS")
     {
         addChildComponent (buffs);
         addAndMakeVisible (buffsButton);
-        buffs.knob ("sat", "AREA51", 10, 6, 150, 150);
-        buffs.knob ("satColor", "COLOR", 170, 16, 130, 130);
-        buffs.knob ("satHp", "HIGH PASS", 310, 16, 120, 130);
-        buffs.sw ("satStyle", "SATURATION TYPE", { "AREA51", "ANALOG", "TUBE" }, 442, 48, 250);
-        buffs.title ("warm  <  50 flat  >  bright", 170, 146, 130);
-        buffs.knob ("warmth", "WARMTH", 708, 16, 100, 130);
-        buffs.knob ("air", "AIR", 814, 16, 100, 130);
+        buffs.knob ("sat", "AREA51", 6, 6, 140, 150);
+        buffs.knob ("satColor", "COLOR", 150, 16, 116, 130);
+        buffs.knob ("satHp", "HIGH PASS", 270, 16, 108, 130);
+        buffs.knob ("satMix", "SAT MIX", 382, 16, 108, 130);
+        buffs.sw ("satStyle", "SATURATION TYPE", { "AREA51", "ANALOG", "TUBE" }, 498, 48, 224);
+        buffs.title ("warm < 50 flat > bright", 140, 146, 140);
+        buffs.knob ("warmth", "WARMTH", 726, 16, 92, 130);
+        buffs.knob ("air", "AIR", 818, 16, 92, 130);
         for (auto* f : { &mu, &iron, &alpha }) addChildComponent (f);
         for (Component* c : std::initializer_list<Component*> { &model, &power, &extras }) addAndMakeVisible (c);
 
@@ -1120,6 +1107,7 @@ struct LimPage : Component
         future.knob ("laTrans", "DYN TRANSIENT", 510, 90, 140, 160);
         future.knob ("laWidth", "WIDTH AMOUNT", 390, 90, 120, 160);
         future.toggle ("laWidthOn", "WIDTH ON", 390, 270, 120);
+        future.sw ("laLook", "LOOKAHEAD", { "0.2 ms", "1 ms", "2 ms", "4 ms", "8 ms" }, 224, 330, 460);
         future.toggle ("laXfmr", "TRANSFORMER", 40, 280, 170);
         future.toggle ("laBypass", "LIM BYPASS", 700, 280, 170);
 
@@ -1181,19 +1169,19 @@ struct LimPage : Component
 
 // ============================================================== presets
 // Starting points, written as "control=value". Anything not listed goes back to its default.
-// compModel 0 Manly, 1 Hard, 2 Chad.  limModel 0 Full, 1 Slam, 2 Future.  satStyle 0 Area51, 1 Analog, 2 Tube.
+// compModel 0 Manly, 1 Thicc, 2 Girth.  limModel 0 Full, 1 Slam, 2 Future.  satStyle 0 Area51, 1 Analog, 2 Tube.
 // bN=freq/gain/q[/type]   type 0 bell, 1 low shelf, 2 high shelf, 3 low cut, 4 high cut.
 struct Preset { const char* name; const char* settings; };
 static const Preset kPresets[] = {
     { "Default", "" },
-    { "Classic Rock", "compModel=0 muThresh=4.5 muAttack=6 muRecovery=2 mix=100 drive=10 b0=28/0/0.7/3 b1=90/1/0.9 b2=350/-1/1 b3=3000/0.8/0.8 b4=12000/1/0.7/2 "
-                      "buffsOn=1 satStyle=1 sat=22 satColor=40 satHp=80 warmth=20 air=15 dream=20 smooth=15 limModel=1 slIn=3 slElop=20 slFet=2 slRel=6 slDrive=15" },
+    { "Classic Rock", "compModel=0 muThresh=4.5 muAttack=4 muRecovery=2 mix=100 drive=10 b0=28/0/0.7/3 b1=90/1/0.9 b2=350/-1/1 b3=3000/0.8/0.8 b4=12000/1/0.7/2 "
+                      "buffsOn=1 satStyle=1 sat=22 satColor=40 satHp=80 warmth=20 air=15 dream=20 smooth=15 limModel=1 slIn=3 slElop=20 slFet=8 slRel=6 slDrive=15" },
     { "Modern Rock", "compModel=1 irThresh=16 irAttack=3 irRelease=2 irSc=2 irTone=2 b0=30/0/0.7/3 b1=70/1.2/1 b2=400/-1.5/1.1 b3=2800/1/0.9 b4=10000/1.2/0.7/2 "
                      "buffsOn=1 satStyle=0 sat=22 satColor=55 satHp=100 air=20 dream=30 smooth=20 limModel=0 bmIn=5 bmRelease=80" },
-    { "Alt and Indie Rock", "compModel=0 muThresh=5.5 muAttack=7 muRecovery=2 b0=25/0/0.7/3 b1=250/-1/0.9 b2=5000/0.8/0.8 buffsOn=1 satStyle=2 sat=20 satColor=45 satHp=60 warmth=30 air=20 "
+    { "Alt and Indie Rock", "compModel=0 muThresh=5.5 muAttack=3 muRecovery=2 b0=25/0/0.7/3 b1=250/-1/0.9 b2=5000/0.8/0.8 buffsOn=1 satStyle=2 sat=20 satColor=45 satHp=60 warmth=30 air=20 "
                      "smooth=15 limModel=2 laIn=4 laRel=4" },
     { "Punk", "compModel=1 irThresh=18 irAttack=2 irRelease=1 irSc=2 b0=40/0/0.7/3 b1=110/1/1 b2=500/-1/1 b3=2500/1.2/0.9 buffsOn=1 satStyle=0 sat=30 satColor=58 satHp=110 "
-              "dream=25 smooth=20 limModel=1 slIn=5 slElop=18 slFet=4 slRel=4 slDrive=25" },
+              "dream=25 smooth=20 limModel=1 slIn=5 slElop=18 slFet=6 slRel=4 slDrive=25" },
     { "Heavy Metal", "compModel=1 irThresh=17 irAttack=3 irRelease=2 irSc=2 b0=28/0/0.7/3 b1=80/1.5/1 b2=320/-1.5/1.2 b3=1500/0.6/0.9 b4=4200/-0.8/2 b5=11000/1.2/0.7/2 "
                      "buffsOn=1 satStyle=1 sat=20 satColor=50 satHp=120 dream=35 smooth=25 limModel=0 bmIn=6 bmRelease=70" },
     { "Modern Metal and Djent", "compModel=2 alThresh=-16 alRatio=2 alAttack=30 alRelease=120 alAutoR=1 alScFreq=120 b0=32/0/0.8/3 b1=60/1/1.2 b2=250/-2/1.3 b3=800/-0.8/1 b4=2200/1/1 b5=4500/-1/2.5 b6=12000/1.5/0.7/2 "
@@ -1205,13 +1193,13 @@ static const Preset kPresets[] = {
     { "Metalcore", "compModel=2 alThresh=-17 alRatio=2 alAttack=30 alRelease=100 alAutoR=1 alScFreq=110 b0=30/0/0.8/3 b1=55/1.5/1.1 b2=280/-1.8/1.2 b3=2500/0.8/1 b4=10000/1.5/0.7/2 "
                    "buffsOn=1 satStyle=0 sat=20 satColor=58 satHp=130 air=20 dream=40 smooth=30 limModel=2 laIn=8 laRel=2 laTrans=30" },
     { "Hardcore", "compModel=1 irThresh=20 irAttack=2 irRelease=1 irSc=2 irBias=1 b0=35/0/0.7/3 b1=90/1.5/1 b2=400/-1/1 b3=1800/1/1 b4=5000/-0.6/2 "
-                  "buffsOn=1 satStyle=1 sat=32 satColor=45 satHp=90 dream=35 smooth=25 limModel=1 slIn=6 slElop=18 slFet=4 slRel=4 slDrive=30" },
-    { "Post Hardcore", "compModel=0 muThresh=4 muAttack=6 muRecovery=3 b0=28/0/0.7/3 b1=80/1/1 b2=350/-1.2/1.1 b3=2800/0.6/0.9 b4=11000/1.5/0.7/2 "
+                  "buffsOn=1 satStyle=1 sat=32 satColor=45 satHp=90 dream=35 smooth=25 limModel=1 slIn=6 slElop=18 slFet=6 slRel=4 slDrive=30" },
+    { "Post Hardcore", "compModel=0 muThresh=4 muAttack=4 muRecovery=3 b0=28/0/0.7/3 b1=80/1/1 b2=350/-1.2/1.1 b3=2800/0.6/0.9 b4=11000/1.5/0.7/2 "
                        "buffsOn=1 satStyle=2 sat=18 satColor=55 satHp=100 air=25 dream=30 smooth=25 limModel=0 bmIn=5 bmRelease=90" },
     { "House", "compModel=2 alThresh=-16 alRatio=2 alAttack=40 alRelease=150 alAutoR=1 alScFreq=150 width=112 b0=25/0/0.7/3 b1=50/1.5/1 b2=300/-1/1 b3=12000/1.5/0.7/2 "
                "buffsOn=1 satStyle=1 sat=16 satColor=50 satHp=60 warmth=15 air=30 dream=25 smooth=15 limModel=2 laIn=6 laRel=4 laWidthOn=1 laWidth=2" },
     { "Techno", "compModel=1 irThresh=18 irAttack=4 irRelease=1 irSc=2 b0=25/0/0.7/3 b1=48/1.5/1.2 b2=250/-1.5/1.2 b3=8000/0.8/0.8/2 "
-                "buffsOn=1 satStyle=0 sat=28 satColor=45 satHp=90 dream=35 smooth=20 limModel=1 slIn=5 slElop=22 slFet=3 slRel=4 slDrive=20" },
+                "buffsOn=1 satStyle=0 sat=28 satColor=45 satHp=90 dream=35 smooth=20 limModel=1 slIn=5 slElop=22 slFet=7 slRel=4 slDrive=20" },
     { "Drum and Bass", "compModel=2 alThresh=-15 alRatio=2 alAttack=15 alRelease=70 alScFreq=140 b0=28/0/0.8/3 b1=55/1/1 b2=200/-1.5/1.2 b3=10000/1.2/0.7/2 "
                        "buffsOn=1 satStyle=0 sat=16 satColor=60 satHp=150 air=20 dream=45 smooth=25 limModel=2 laIn=6 laRel=1 laTrans=40" },
     { "Dubstep", "compModel=2 alThresh=-14 alRatio=2 alAttack=25 alRelease=90 alScFreq=180 alClipOn=1 alClip=-2 b0=25/0/0.8/3 b1=42/1/1.2 b2=350/-1.5/1.2 b3=3000/-0.8/1.5 b4=11000/1.5/0.7/2 "
@@ -1339,18 +1327,20 @@ public:
         if (background.isNull() || backgroundDark != themeOf (*this).dark) drawBackground();
         g.drawImage (background, getLocalBounds().toFloat());
 
-        // Slow pulse: two soft bolt layers fade in and out. Kept off the panels so meter redraws stay cheap.
+        // Plasma: three groups breathe at their own pace and flash when they strike. Kept off the panels.
         Graphics::ScopedSaveState state (g);
         g.excludeClipRegion (comp.getBounds());
         g.excludeClipRegion (loudness.getBounds());
         if (g.isClipEmpty()) return;
         const double seconds = Time::getMillisecondCounterHiRes() * 0.001;
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < kGroups; ++i)
         {
-            const float wave = 0.5f - 0.5f * (float) std::cos (MathConstants<double>::twoPi * seconds / (i == 0 ? 6.0 : 8.5));
-            g.setOpacity (0.06f + 0.8f * wave);
-            g.drawImage (glow[i], getLocalBounds().toFloat());
+            const float breath = 0.5f + 0.5f * (float) std::sin (MathConstants<double>::twoPi * seconds / (2.6 + 0.5 * i) + 2.1 * i);
+            g.setOpacity (jmin (1.0f, 0.12f + 0.30f * breath + 0.75f * strike[i]));
+            g.drawImage (plasma[i][shape[i]], getLocalBounds().toFloat());
         }
+        g.setOpacity (1.0f);
+        g.drawImage (logo, { 460, 0, 180, 110 }, RectanglePlacement::centred);
     }
 
     void applyTheme()
@@ -1404,49 +1394,66 @@ public:
         g.addTransform (AffineTransform::scale (2.0f));
         g.setImageResamplingQuality (Graphics::highResamplingQuality);
 
-        const auto metal = ImageFileFormat::loadFrom (BinaryData::metal_jpg, BinaryData::metal_jpgSize);
-        g.drawImage (metal, { 0, 0, W, H }, RectanglePlacement::fillDestination);
-        // colour coding over the metal: red and yellow, or black and blue
-        g.setGradientFill (ColourGradient (t.dark ? Colour (0x9a0a2568) : Colour (0x80ff5a00), W / 2, 0,
-                                           t.dark ? Colour (0xd0000006) : Colour (0xa8700000), W / 2, H, false));
+        const auto art = t.dark ? ImageFileFormat::loadFrom (BinaryData::bg_dark_jpg, BinaryData::bg_dark_jpgSize)
+                                : ImageFileFormat::loadFrom (BinaryData::bg_red_jpg, BinaryData::bg_red_jpgSize);
+        g.drawImage (art, { 0, 0, W, H }, RectanglePlacement::fillDestination);
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (t.dark ? 0.20f : 0.0f), 0, 0,
+                                           Colours::black.withAlpha (t.dark ? 0.40f : 0.20f), 0, H, false));
         g.fillAll();
 
-        struct Strike { const char* data; int size; Rectangle<float> where; bool mirrored; };
-        const Strike strikes[] = {
-            { BinaryData::bolt1_png, BinaryData::bolt1_pngSize, {  -90,  -20, 520, 390 }, false },
-            { BinaryData::bolt2_png, BinaryData::bolt2_pngSize, {  720,  -40, 430, 430 }, false },
-            { BinaryData::bolt3_png, BinaryData::bolt3_pngSize, { -150,  250, 330, 600 }, false },
-            { BinaryData::bolt3_png, BinaryData::bolt3_pngSize, {  930,  270, 330, 590 }, true  },
-            { BinaryData::bolt2_png, BinaryData::bolt2_pngSize, {  250,  -30, 200, 190 }, true  },
-            { BinaryData::bolt1_png, BinaryData::bolt1_pngSize, {  650,  -20, 220, 170 }, true  } };
-        for (auto& layer : glow) layer = Image (Image::ARGB, 275, 210, true);   // quarter size, so scaling up blurs it
-        int index = 0;
-        for (auto& k : strikes)
-        {
-            const auto img = ImageFileFormat::loadFrom (k.data, (size_t) k.size);
-            auto place = AffineTransform::scale (k.where.getWidth() / img.getWidth(), k.where.getHeight() / img.getHeight());
-            if (k.mirrored) place = place.scaled (-1.0f, 1.0f).translated (k.where.getWidth(), 0);
-            place = place.translated (k.where.getX(), k.where.getY());
-            g.setColour (t.glow);                  g.drawImageTransformed (img, place, true);
-            g.setColour (t.core.withAlpha (0.8f)); g.drawImageTransformed (img, place, true);
+        const Point<float> core (550, 54);
+        const Point<float> glass[] = { { 6, 14 }, { 4, 170 }, { 300, 2 }, { 800, 2 }, { 1095, 24 }, { 1097, 165 }, { 3, 430 }, { 1097, 470 } };
+        for (int group = 0; group < kGroups; ++group)
+            for (int variant = 0; variant < 2; ++variant)             // a strike changes to the other shape
+            {
+                auto& image = plasma[group][variant];
+                image = Image (Image::ARGB, 550, 420, true);
+                Graphics f (image);
+                f.addTransform (AffineTransform::scale (0.5f));
+                int n = 0;
+                for (auto end : glass)
+                {
+                    if (n++ % kGroups != group) continue;
+                    const float phase = (float) n * 2.17f + (float) variant * 2.6f;
+                    const auto touch = end.translated (14.0f * std::sin (phase), 10.0f * std::cos (phase * 1.3f));
+                    const float length = core.getDistanceFrom (touch);
+                    const auto main = filament (core, touch, 12.0f + length * 0.05f, phase);
+                    drawFilament (f, t, main, n % 2 == 0 ? 2.3f : 1.7f, 0.95f);
+                    for (int fork = 0; fork < 2; ++fork)
+                    {
+                        const float p1 = phase + 1.9f * (float) fork;
+                        const auto from = main.getPointAlongPath (main.getLength() * (0.35f + 0.3f * (float) fork + 0.1f * std::sin (p1)));
+                        const auto stray = from + (touch - core) * 0.18f + Point<float> (34.0f * std::cos (p1), 30.0f * std::sin (p1));
+                        drawFilament (f, t, filament (from, stray, 9.0f, p1 * 1.4f), 0.9f, 0.6f);
+                    }
+                    drawSpark (f, t, touch, 18.0f, 0.9f);
+                }
+                if (group == 0) drawSpark (f, t, core, 70.0f, 0.6f);
+            }
 
-            Graphics soft (glow[index++ % 2]);
-            soft.setColour (t.core.withAlpha (0.55f));
-            for (int dx = -1; dx <= 1; ++dx)
-                for (int dy = -1; dy <= 1; ++dy)
-                    soft.drawImageTransformed (img, place.scaled (0.25f).translated ((float) dx, (float) dy), true);
-        }
-
-        const auto logo = ImageFileFormat::loadFrom (BinaryData::logo_png, BinaryData::logo_pngSize);
-        g.drawImage (logo, { 460, 0, 180, 110 }, RectanglePlacement::centred);
+        logo = ImageFileFormat::loadFrom (BinaryData::logo_png, BinaryData::logo_pngSize);
     }
 
     void timerCallback() override
     {
         if (! isShowing()) return;                              // no drawing work while the window is hidden
         applyTheme();                                           // also picks up a theme restored with a project
-        if (++tick % 4 == 0)                                    // the pulse is slow, so 15 redraws a second is plenty
+        if (++tick % 2 == 0)                                    // 30 redraws a second for the lightning
         {
+            const double now = Time::getMillisecondCounterHiRes() * 0.001;
+            for (int i = 0; i < kGroups; ++i)
+            {
+                strike[i] *= 0.84f;
+                if (again[i] > 0 && now >= again[i]) { strike[i] = 0.65f; again[i] = 0; }         // the flicker after a strike
+                else if (now >= next[i] && now - lastStrike > 0.7)                                // never a rapid strobe
+                {
+                    strike[i] = 0.75f + 0.25f * rng.nextFloat();
+                    shape[i] ^= 1;
+                    again[i] = rng.nextInt (3) == 0 ? now + 0.13 : 0;
+                    next[i] = now + 0.6 + 2.6 * std::pow (rng.nextFloat(), 2.0f);
+                    lastStrike = now;
+                }
+            }
             repaint (0, 0, getWidth(), 190);
             repaint (0, 190, 14, getHeight() - 190);
             repaint (getWidth() - 14, 190, 14, getHeight() - 190);
@@ -1461,7 +1468,12 @@ public:
     }
 
     BrotherProcessor& p;
-    Image background, glow[2];
+    static constexpr int kGroups = 3;
+    Image background, logo, plasma[kGroups][2];
+    float strike[kGroups] {};
+    double next[kGroups] {}, again[kGroups] {}, lastStrike = 0;
+    int shape[kGroups] {};
+    Random rng;
     int tick = 0;
     bool backgroundDark = false;
     TextButton theme;

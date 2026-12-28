@@ -27,8 +27,8 @@ juce_add_plugin(Brother
   VST3_CATEGORIES Fx Mastering
   FORMATS ${FORMATS})
 
-juce_add_binary_data(BrotherAssets SOURCES Assets/Audiowide-Regular.ttf Assets/logo.png Assets/metal.jpg
-  Assets/bolt1.png Assets/bolt2.png Assets/bolt3.png)
+juce_add_binary_data(BrotherAssets SOURCES Assets/Audiowide-Regular.ttf Assets/logo.png
+  Assets/bg_red.jpg Assets/bg_dark.jpg)
 set_target_properties(BrotherAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_sources(Brother PRIVATE Source/Plugin.cpp)
 target_compile_definitions(Brother PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
