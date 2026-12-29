@@ -47,12 +47,12 @@ int main() {
         Params p;
         p.comp.model = (CompModel) cm; p.comp.outDb = 12; p.comp.transformer = true; p.comp.tone = 1; p.comp.tiltDb = 4; p.comp.feedForward = hot != 0; p.comp.drive = 1; p.comp.attackMs = 0.1; p.comp.releaseMs = 20;
         p.lim.model = (LimModel) lm; p.lim.input = hot ? 24 : 6; p.lim.color = 1; p.lim.asym = 1; p.lim.releaseMs = hot ? 5 : 200; p.lim.output = hot ? 12 : 0;
-        p.lim.optoDb = 8; p.lim.fetDb = 6; p.lim.fetAttackMs = 0.1; p.lim.transient = 1; p.lim.width = 1.5; p.lim.clip = kind % 2 == 0;
+        p.lim.optoDb = 8; p.lim.fetDb = 6; p.lim.fetAttackMs = 0.1; p.lim.enhance = 1.25; p.lim.kneeDb = hot ? 0 : 6; p.lim.autoGain = hot == 0; p.lim.attackMs = hot ? 0.05 : 1.0; p.lim.clip = kind % 2 == 0;
         p.lim.on = !(kind == 3 && hot == 0);
         p.lim.ceilingDb = hot ? -0.6 : -1.0;     // -0.6 is the highest the plugin allows
         for (int b = 0; b < kBands; ++b) p.bands[b] = { true, FilterType::Bell, 40.0 * std::pow(1.45, b), b % 3 == 0 ? 9.0 : -3.0, 3.0 };
         p.tilt = 4; p.smooth = 1; p.dream = 1; p.eqPost = hot != 0; p.spark = 1; p.sparkMix = hot ? 1.0 : 0.5;
-        p.buffs = { true, (SatStyle) (cm), 1.0, hot ? 1.0 : 0.0, 20, 1, 1 };
+        p.buffs = { true, (SatStyle) (cm), 1.0, hot ? 1.0 : 0.0, 20, 1, 1, 1.0, true };
         std::mt19937 rng(1);
         std::vector<double> out;
         const double level = hot ? 4.0 : 1.0;
@@ -147,7 +147,7 @@ int main() {
         }
     // Look-ahead: every setting, and switching between them mid-song, must hold the ceiling.
     {
-        const double looks[] = { 0.2, 1, 2, 4, 8 };
+        const double looks[] = { 0.05, 0.2, 0.5, 1, 1.5 };
         for (int model = 0; model < 3; ++model)
         {
             Limiter m; m.prepare(48000); LimParams p; p.model = (LimModel) model; p.input = 18; p.releaseMs = 5;

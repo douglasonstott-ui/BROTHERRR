@@ -31,6 +31,10 @@ juce_add_binary_data(BrotherAssets SOURCES Assets/Audiowide-Regular.ttf Assets/l
   Assets/bg_red.jpg Assets/bg_dark.jpg)
 set_target_properties(BrotherAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_sources(Brother PRIVATE Source/Plugin.cpp)
+if(MSVC)
+  # Let the Windows compiler inline more freely. No AVX2 switch: older AMD processors would crash on it.
+  target_compile_options(Brother PRIVATE $<$<CONFIG:Release>:/Ob3>)
+endif()
 target_compile_definitions(Brother PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Brother PRIVATE BrotherAssets juce::juce_audio_utils juce::juce_dsp
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

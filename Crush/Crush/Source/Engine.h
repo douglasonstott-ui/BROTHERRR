@@ -5,7 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <complex>
+#include <cstdint>
+#include <cstring>
 #include <vector>
 #if defined(_M_X64) || defined(__x86_64__)
  #include <emmintrin.h>
@@ -40,6 +41,16 @@ inline double dot(const double* a, const double* b, int n) {
     for (int i = 0; i < n; i += 4) { s0 += a[i] * b[i]; s1 += a[i+1] * b[i+1]; s2 += a[i+2] * b[i+2]; s3 += a[i+3] * b[i+3]; }
     return (s0 + s1) + (s2 + s3);
 #endif
+}
+
+// 10 * log10(x) for x > 0, within a thousandth of a dB, at a fraction of the cost.
+inline double fastDb(double x) {
+    std::uint64_t bits; std::memcpy(&bits, &x, sizeof bits);
+    const int e = (int) ((bits >> 52) & 0x7ff) - 1023;
+    bits = (bits & 0x000fffffffffffffULL) | 0x3ff0000000000000ULL;
+    double m; std::memcpy(&m, &bits, sizeof m);
+    const double t = (m - 1.0) / (m + 1.0), t2 = t * t;
+    return 3.0102999566398120 * e + 8.6858896380650366 * t * (1.0 + t2 * (1.0 / 3.0 + t2 * (0.2 + t2 / 7.0)));
 }
 
 // dB to gain that only recalculates when the number actually changes.
@@ -91,23 +102,56 @@ struct Svf {
     }
 };
 
+// Two channels through the same filter at once: about half the work of doing them one after the other.
+struct Svf2 {
+#if CRUSH_SSE2
+    __m128d ic1 = _mm_setzero_pd(), ic2 = _mm_setzero_pd();
+    void reset() { ic1 = ic2 = _mm_setzero_pd(); }
+    void process(double& l, double& r, const SvfCoefs& c) {
+        const __m128d x = _mm_set_pd(r, l);
+        const __m128d a2 = _mm_set1_pd(c.a2);
+        const __m128d v3 = _mm_sub_pd(x, ic2);
+        const __m128d v1 = _mm_add_pd(_mm_mul_pd(_mm_set1_pd(c.a1), ic1), _mm_mul_pd(a2, v3));
+        const __m128d v2 = _mm_add_pd(ic2, _mm_add_pd(_mm_mul_pd(a2, ic1), _mm_mul_pd(_mm_set1_pd(c.a3), v3)));
+        ic1 = _mm_sub_pd(_mm_add_pd(v1, v1), ic1); ic2 = _mm_sub_pd(_mm_add_pd(v2, v2), ic2);
+        const __m128d y = _mm_add_pd(_mm_mul_pd(_mm_set1_pd(c.m0), x),
+                                     _mm_add_pd(_mm_mul_pd(_mm_set1_pd(c.m1), v1), _mm_mul_pd(_mm_set1_pd(c.m2), v2)));
+        l = _mm_cvtsd_f64(y); r = _mm_cvtsd_f64(_mm_unpackhi_pd(y, y));
+    }
+#else
+    Svf a, b;
+    void reset() { a.reset(); b.reset(); }
+    void process(double& l, double& r, const SvfCoefs& c) { l = a.process(l, c); r = b.process(r, c); }
+#endif
+};
+
+// ---------------------------------------------------------------- soft saturation curve
+// z / sqrt(1 + a z^2) bends like tanh (a = 2/3 matches it closely) but needs only a square root, and
+// the average between two points has an exact form, (z0 + z1) / (r0 + r1), which keeps aliasing down.
+constexpr double kSoft = 2.0 / 3.0;
+inline double softR(double z, double a = kSoft) { return std::sqrt(1.0 + a * z * z); }
+inline double softCurve(double z, double a = kSoft) { return z / softR(z, a); }
+inline double softSlope(double z, double a = kSoft) { const double r = softR(z, a); return 1.0 / (r * r * r); }
+
 // ---------------------------------------------------------------- 2x oversampled saturation
 // Half-band filters: half the taps are zero, so this is cheap. Delay is exactly kLatency samples.
 class Saturator {
 public:
-    static constexpr int kLatency = 64;
+    static constexpr int kLatency = 32;
 
     Saturator() {
+        auto bessel = [](double x) { double s = 1, t = 1; for (int k = 1; k < 24; ++k) { t *= x / (2 * k); s += t * t; } return s; };
         double sum = 0;
         for (int i = 0; i < kHalf; ++i) {
             const double t = 2 * i + 1 - kHalf;               // odd offsets from the centre
-            h[(size_t) i] = sinc(t * 0.5) * blackman((t + kLatency + 0.5) / (2 * kLatency + 1.0));
+            const double e = t / kLatency;
+            h[(size_t) i] = sinc(t * 0.5) * bessel(6.0 * std::sqrt(std::max(0.0, 1.0 - e * e))) / bessel(6.0);
             sum += h[(size_t) i];
         }
         for (auto& v : h) v /= sum;
         reset();
     }
-    void reset() { in.fill(0); odd.fill(0); even.fill(0); clean.fill(0); soft.reset(); cross = power = 0; pos = 0; dcX = dcY = last = adaa = 0; fKnown = false; cAmount = -1; }
+    void reset() { in.fill(0); odd.fill(0); even.fill(0); clean.fill(0); soft.reset(); cross = power = 0; pos = 0; dcX = dcY = last = adaa = 0; zLast = 0; rLast = 1; cAmount = -1; }
 
     // amount 0..1, asym adds even harmonics (tube-like). ref is the level that keeps its volume
     // as drive goes up: 1.0 gets louder (good before a limiter), lower values stay level-matched.
@@ -123,7 +167,7 @@ public:
         const double* o = odd.data() + pos + 1;
         const double f = dot(h.data(), o, kHalf);
         const double now = 0.5 * (even[(size_t) ((pos + kHalf - (kHalf / 2 - 1)) % kHalf)] + f);
-        const double out = last; last = now;                   // pad to a whole 64 samples
+        const double out = last; last = now;                   // pad to a whole number of samples
         pos = (pos + 1) % kHalf;
         return out;
     }
@@ -143,36 +187,29 @@ public:
         const bool active = amount > 1.0e-4;
         if (active && (amount != cAmount || asym != cAsym || ref != cRef)) {
             cAmount = amount; cAsym = asym; cRef = ref;
-            cDrive = 5.5 * std::pow(amount, 1.3); cBias = asym * amount * 0.45; cTb = std::tanh(cBias);
-            cNorm = ref / std::max(std::tanh(cDrive * ref + cBias) - cTb, 1.0e-9);
-            fKnown = false;
+            cDrive = 5.5 * std::pow(amount, 1.3); cBias = asym * amount * 0.45; cTb = softCurve(cBias); cSlope = softSlope(cBias);
+            cNorm = ref / std::max(softCurve(cDrive * ref + cBias) - cTb, 1.0e-9);
         }
         const double drive = active ? cDrive : 0.0, bias = active ? cBias : 0.0, tb = active ? cTb : 0.0, norm = active ? cNorm : 1.0;
+        const double slope = active ? cSlope : 1.0, lin = norm * drive * slope;
         const double out = processWith(x, [&](double s) {
             const double prev = adaa; adaa = s;
-            if (!active) return s;
-            auto F = [&](double u) { const double z = std::abs(drive * u + bias); return (z + std::log1p(std::exp(-2 * z)) - 0.6931471805599453) / drive - tb * u; };
-            const double d = s - prev, m = 0.5 * (s + prev), lin = norm * drive * (1 - tb * tb);
-            double avg;
-            if (std::abs(d) > 1.0e-5) {
-                const double here = F(s), there = fKnown && fAt == prev ? fValue : F(prev);
-                avg = (here - there) / d * norm;
-                fAt = s; fValue = here; fKnown = true;
-            } else avg = (std::tanh(drive * m + bias) - tb) * norm;
-            return lin * s + (avg - lin * m);                  // only the harmonics are averaged: no dulling
+            if (!active) { zLast = 0; rLast = 1; return s; }
+            const double z = drive * s + bias, rz = softR(z);
+            const double avg = ((z + zLast) / (rz + rLast) - tb) * norm;
+            zLast = z; rLast = rz;
+            return lin * s + (avg - lin * 0.5 * (s + prev));   // only the harmonics are averaged: no dulling
         });
         // Like transformer iron: whatever the drive adds is rolled off at the top, so it blurs instead of fizzing.
         // g is how loud the clean note is inside the output; what is left over is the distortion.
-        const double lin = active ? norm * drive * (1 - tb * tb) : 1.0;
+        const double base = active ? lin : 1.0;
         cross += track * (out * dry - cross); power += track * (dry * dry - power);
-        const double g = (cross + 1.0e-7 * lin) / (power + 1.0e-7);
+        const double g = (cross + 1.0e-7 * base) / (power + 1.0e-7);
         const double warm = g * dry + soft.process(out - g * dry, softC);
         const double dc = warm - dcX + 0.9995 * dcY;           // remove offset from asymmetry
         dcX = warm; dcY = dc;
         return asym != 0.0 ? dc : warm;
     }
-private:
-public:
     void prepare(double sr) { track = 1.0 - std::exp(-1.0 / (0.02 * sr)); softC = SvfCoefs::make(FilterType::HighShelf, 6500, 0.6, -10.0, sr); reset(); }
 private:
     static constexpr int kHalf = kLatency;
@@ -183,8 +220,7 @@ private:
     std::array<double, 2 * kHalf> in {}, odd {};
     int pos = 0;
     double dcX = 0, dcY = 0, last = 0, adaa = 0;
-    double cAmount = -1, cAsym = 0, cRef = 0, cDrive = 0, cBias = 0, cTb = 0, cNorm = 1, fAt = 0, fValue = 0;
-    bool fKnown = false;
+    double cAmount = -1, cAsym = 0, cRef = 0, cDrive = 0, cBias = 0, cTb = 0, cSlope = 1, cNorm = 1, zLast = 0, rLast = 1;
 };
 
 // Remembers the last exp() so steady settings cost nothing.
@@ -253,7 +289,7 @@ public:
         }
         const double wc = cWin(window, sr);
         env = wc * env + (1 - wc) * power;
-        const double over = 10.0 * std::log10(env + 1e-12) + 3.0 - p.threshold;
+        const double over = fastDb(env + 1e-12) + 3.0 - p.threshold;
 
         double want = 0;
         const double slope = 1.0 - 1.0 / std::max(ratio, 1.0);
@@ -267,13 +303,15 @@ public:
         if (p.model != CompModel::Chad) rel *= 1.0 + std::min(slow / 12.0, 0.4);
         if (p.autoAttack && want - gr > 2) att = std::max(att * 0.15, 0.3);
         if (p.autoRelease && gr - want > 2) rel *= 0.3;
+        rel *= p.pump > 0.5 ? 1.0 - 0.8 * (p.pump - 0.5) : 1.0 + 1.8 * (0.5 - p.pump);     // PUMP also sets how fast it lets go
         const double c = want > gr ? cAtt(att, sr) : cRel(std::round(rel), sr);
         gr = c * gr + (1 - c) * want;
         const double round = cRound(std::min(p.attackMs * 0.5, p.model == CompModel::Chad ? 3.0 : 8.0), sr);
         smoothed = round * smoothed + (1 - round) * gr;     // no sharp corners in the gain, so heavy pumping stays smooth
         // PUMP stretches or flattens the movement around the average reduction. Halfway leaves the hardware as it is.
-        average = cAvg(400, sr) * (average - smoothed) + smoothed;
-        const double pumped = std::clamp(average + (smoothed - average) * gPump(2.0 * p.pump), 0.0, 36.0);
+        average = cAvg(p.pump < 0.5 ? 400 + 2000 * (0.5 - p.pump) : 400, sr) * (average - smoothed) + smoothed;
+        const double swing = p.pump <= 0.5 ? 2.0 * p.pump : 1.0 + 3.6 * (p.pump - 0.5);       // 0 .. 1 .. 2.8
+        const double pumped = std::clamp(average + (smoothed - average) * gPump(swing), 0.0, 36.0);
         meter = p.on ? pumped : 0;
 
         const double g = std::exp(-0.11512925464970228 * pumped);
@@ -342,15 +380,14 @@ struct BandParams { bool on = false; FilterType type = FilterType::Bell; double 
 class Equaliser {
 public:
     void prepare(double s) { sr = s; reset(); }
-    void reset() { for (auto& b : st) for (auto& f : b) f.reset(); made = {}; count = 0; primed = false; }
+    void reset() { for (auto& f : st) f.reset(); made = {}; count = 0; primed = false; }
 
     void process(double& l, double& r, const std::array<BandParams, kBands>& bands, double tiltDb) {
         if (count == 0) update(bands, tiltDb);
         count = (count + 1) % 16;
         for (int i = 0; i < kBands + 2; ++i) {
             if (!active[i]) continue;
-            l = st[i][0].process(l, co[i]);
-            r = st[i][1].process(r, co[i]);
+            st[(size_t) i].process(l, r, co[(size_t) i]);
         }
     }
 private:
@@ -362,7 +399,7 @@ private:
             s.freq = primed ? s.freq * std::pow(b.freq / s.freq, a) : b.freq;
             s.gain += a * (b.gain - s.gain);
             s.q += a * (b.q - s.q);
-            if (b.on && !active[i]) { st[i][0].reset(); st[i][1].reset(); }
+            if (b.on && !active[i]) st[i].reset();
             active[i] = b.on;
             const std::array<double, 4> key { (double) b.type, s.freq, s.q, s.gain };
             if (b.on && key != made[(size_t) i]) { made[(size_t) i] = key; co[i] = SvfCoefs::make(b.type, s.freq, s.q, s.gain, sr); }
@@ -380,36 +417,42 @@ private:
     int count = 0;
     bool primed = false;
     std::array<SvfCoefs, kBands + 2> co {};
-    std::array<std::array<Svf, 2>, kBands + 2> st {};
+    std::array<Svf2, kBands + 2> st {};
     std::array<bool, kBands + 2> active {};
     std::array<BandParams, kBands> sm {};
     std::array<std::array<double, 4>, kBands> made {};
     double madeTilt = 0;
 };
 
-// ---------------------------------------------------------------- SMOOTH: spectral resonance suppressor
-// Every few milliseconds it compares each frequency with the average of its neighbourhood
-// and turns down whatever sticks out. Left and right share one complex FFT, so it stays light.
+// ---------------------------------------------------------------- SMOOTH: resonance suppressor
+// Every few milliseconds it compares each frequency of the recent audio with the average of its
+// neighbourhood, finds what sticks out, and pulls each of those peaks down with its own narrow or wide
+// bell filter. The audio itself only goes through the filters, so SMOOTH adds no delay at all.
 class Smoother {
 public:
+    static constexpr int kBells = 20;
+
     void prepare(double s) {
         sr = s;
-        N = sr <= 50000 ? 2048 : sr <= 100000 ? 4096 : 8192;
+        N = sr <= 50000 ? 1024 : sr <= 100000 ? 2048 : 4096;
         hop = N / 4;
-        win.resize((size_t) N); tw.resize((size_t) N / 2); rev.resize((size_t) N); z.resize((size_t) N);
-        for (int i = 0; i < N; ++i) win[(size_t) i] = std::sin(kPi * i / N);
-        for (int i = 0; i < N / 2; ++i) tw[(size_t) i] = std::polar(1.0, -2 * kPi * i / N);
+        win.resize((size_t) N); rev.resize((size_t) N); re.resize((size_t) N); im.resize((size_t) N);
+        twr.clear(); twi.clear();                                     // twiddles, stage after stage
+        for (int half = 1; half < N; half <<= 1)
+            for (int j = 0; j < half; ++j) { twr.push_back(std::cos(kPi * j / half)); twi.push_back(-std::sin(kPi * j / half)); }
+        for (int i = 0; i < N; ++i) win[(size_t) i] = 0.5 - 0.5 * std::cos(2 * kPi * i / N);
         for (int i = 0, j = 0; i < N; ++i) {
             rev[(size_t) i] = j;
             int bit = N >> 1;
             for (; j & bit; bit >>= 1) j ^= bit;
             j |= bit;
         }
-        for (auto* v : { &inL, &inR, &accL, &accR }) v->assign((size_t) N, 0.0);
-        for (auto* v : { &pw, &db, &red, &target }) v->assign((size_t) N / 2 + 1, 0.0);
-        sum.assign((size_t) N / 2 + 2, 0.0);
+        for (auto* v : { &inL, &inR }) v->assign((size_t) N, 0.0);
         const size_t bins = (size_t) N / 2 + 1;
-        weight.assign(bins, 0.0); pileOf.assign(bins, 0.0); decay.assign(bins, 0.0); loOf.assign(bins, 0); hiOf.assign(bins, 0);
+        for (auto* v : { &pw, &db, &want }) v->assign(bins, 0.0);
+        sum.assign(bins + 1, 0.0);
+        weight.assign(bins, 0.0); invSpan.assign(bins, 1.0); pileOf.assign(bins, 0.0); loOf.assign(bins, 0); hiOf.assign(bins, 0);
+        found.reserve(bins);
         for (size_t k = 0; k < bins; ++k) {
             const double f = k * sr / N;
             weight[k] = std::clamp((f - 120.0) / 380.0, 0.0, 1.0) * std::clamp((20000.0 - f) / 3000.0, 0.0, 1.0);
@@ -418,138 +461,203 @@ public:
         }
         shapedFor = -1;
         att = std::exp(-hop / (0.006 * sr)); rel = std::exp(-hop / (0.110 * sr));
-        up = std::exp(-hop / (0.015 * sr));  down = std::exp(-hop / (0.120 * sr));
+        up = std::exp(-hop / (0.012 * sr));  down = std::exp(-hop / (0.120 * sr));
         reset();
     }
     void reset() {
-        for (auto* v : { &inL, &inR, &accL, &accR, &pw, &red }) std::fill(v->begin(), v->end(), 0.0);
-        pos = since = warm = 0; fade = 0; active = false; ++frames;
+        for (auto* v : { &inL, &inR, &pw }) std::fill(v->begin(), v->end(), 0.0);
+        for (auto& b : bells) b = {};
+        pos = since = filled = tick = 0; active = false; ++frames;
     }
-    int latency() const { return N; }
+    static int latency() { return 0; }
 
     // Current cut at a given frequency in dB (positive = turned down), for the display.
     double reductionAt(double freq) const {
-        const int k = std::clamp((int) std::lround(freq * N / sr), 0, N / 2);
-        return red[(size_t) k];
+        double total = 0;
+        for (const auto& b : bells)
+            if (b.on) { const double d = 2.0 * (freq - b.freq) / b.width; total += b.cut / (1.0 + d * d); }
+        return total;
     }
     unsigned frameCount() const { return frames; }
     // Deepest cut anywhere between two frequencies, so the display never misses a narrow one.
     double deepestBetween(double lo, double hi) const {
-        const int a = std::clamp((int) std::lround(lo * N / sr), 0, N / 2), b = std::clamp((int) std::lround(hi * N / sr), a, N / 2);
-        double most = 0;
-        for (int k = a; k <= b; ++k) most = std::max(most, red[(size_t) k]);
+        double most = reductionAt(std::sqrt(lo * hi));
+        for (const auto& b : bells) if (b.on && b.freq >= lo && b.freq < hi) most = std::max(most, reductionAt(b.freq));
         return most;
     }
 
     void process(double& l, double& r, double amount, double focus = 0.5) {
-        const double dryL = inL[(size_t) pos], dryR = inR[(size_t) pos];   // exactly N samples old
-        inL[(size_t) pos] = l; inR[(size_t) pos] = r;
-        const double wetL = accL[(size_t) pos], wetR = accR[(size_t) pos];
-        accL[(size_t) pos] = accR[(size_t) pos] = 0;
-        pos = (pos + 1) & (N - 1);
-
-        if (amount > 0 && !active) { active = true; warm = 0; since = 0; }
-        if (active) {
-            if (++since >= hop) { since = 0; frame(amount, std::clamp(focus, 0.0, 1.0)); }
-            if (warm < N + hop) ++warm;
+        if (!active) {
+            if (amount <= 0) return;
+            active = true; filled = since = tick = 0;
+            std::fill(pw.begin(), pw.end(), 0.0);
         }
-        const double goal = active && warm >= N ? 1.0 : 0.0;       // fade in once the buffers are full
-        fade += std::clamp(goal - fade, -1.0 / 512, 1.0 / 512);
-        l = dryL + fade * (wetL - dryL);
-        r = dryR + fade * (wetR - dryR);
+        inL[(size_t) pos] = l; inR[(size_t) pos] = r;
+        pos = (pos + 1) & (N - 1);
+        if (filled < N) ++filled;
+        if (++since >= hop) {
+            since = 0;
+            if (filled >= N) frame(amount, std::clamp(focus, 0.0, 1.0));
+        }
+        if (tick == 0) glide();
+        tick = (tick + 1) & 31;
+        for (auto& b : bells) if (b.on) b.filter.process(l, r, b.c);
     }
 private:
-    void fft(bool inverse) {
-        for (int i = 0; i < N; ++i) if (i < rev[(size_t) i]) std::swap(z[(size_t) i], z[(size_t) rev[(size_t) i]]);
-        for (int len = 2; len <= N; len <<= 1) {
-            const int half = len >> 1, step = N / len;
-            for (int i = 0; i < N; i += len)
-                for (int j = 0; j < half; ++j) {
-                    const auto w = tw[(size_t) (j * step)];
-                    const double wr = w.real(), wi = inverse ? -w.imag() : w.imag();
-                    auto& a = z[(size_t) (i + j)];
-                    auto& b = z[(size_t) (i + j + half)];
-                    const std::complex<double> t(b.real() * wr - b.imag() * wi, b.real() * wi + b.imag() * wr);
-                    b = a - t; a += t;
-                }
+    struct Bell {
+        Svf2 filter;
+        SvfCoefs c;
+        double freq = 1000, width = 200, q = 5, cut = 0, aim = 0, step = 0, target = 0, g = 0.1;
+        bool on = false, claimed = false;
+    };
+    // Cut depths move in small steps between analysis frames, so there is never a click.
+    void glide() {
+        for (auto& b : bells) {
+            if (!b.on) continue;
+            if (b.cut != b.aim) {
+                b.cut += b.step;
+                if ((b.step > 0 && b.cut > b.aim) || (b.step < 0 && b.cut < b.aim) || b.step == 0) b.cut = b.aim;
+                set(b);
+            }
+            if (b.cut < 0.01 && b.aim < 0.01) { b.on = false; b.cut = b.aim = 0; b.filter.reset(); }
         }
     }
-    // FOCUS sets how wide a neighbourhood each bin is compared with, and how far each cut spreads.
+    static void set(Bell& b) {
+        const double A = std::exp(-0.05756462732485114 * b.cut);      // 10^(-cut / 40)
+        auto& c = b.c;
+        c.g = b.g; c.k = 1.0 / (b.q * A);
+        c.m0 = 1; c.m1 = c.k * (A * A - 1); c.m2 = 0;
+        c.a1 = 1.0 / (1.0 + c.g * (c.g + c.k)); c.a2 = c.g * c.a1; c.a3 = c.g * c.a2;
+    }
+    // Radix-2 FFT on separate real and imaginary arrays, two butterflies at a time.
+    void fft() {
+        double* r = re.data(); double* m = im.data();
+        for (int i = 0; i < N; ++i) { const int j = rev[(size_t) i]; if (i < j) { std::swap(r[i], r[j]); std::swap(m[i], m[j]); } }
+        for (int i = 0; i < N; i += 2) {
+            const double ar = r[i], ai = m[i], br = r[i + 1], bi = m[i + 1];
+            r[i] = ar + br; m[i] = ai + bi; r[i + 1] = ar - br; m[i + 1] = ai - bi;
+        }
+        for (int half = 2; half < N; half <<= 1) {
+            const double* wr = twr.data() + half - 1; const double* wi = twi.data() + half - 1;
+            for (int i = 0; i < N; i += half << 1) {
+                double* ar = r + i; double* ai = m + i; double* br = ar + half; double* bi = ai + half;
+#if CRUSH_SSE2
+                for (int j = 0; j < half; j += 2) {
+                    const __m128d xr = _mm_loadu_pd(br + j), xi = _mm_loadu_pd(bi + j), cr = _mm_loadu_pd(wr + j), ci = _mm_loadu_pd(wi + j);
+                    const __m128d tr = _mm_sub_pd(_mm_mul_pd(xr, cr), _mm_mul_pd(xi, ci)), ti = _mm_add_pd(_mm_mul_pd(xr, ci), _mm_mul_pd(xi, cr));
+                    const __m128d yr = _mm_loadu_pd(ar + j), yi = _mm_loadu_pd(ai + j);
+                    _mm_storeu_pd(br + j, _mm_sub_pd(yr, tr)); _mm_storeu_pd(bi + j, _mm_sub_pd(yi, ti));
+                    _mm_storeu_pd(ar + j, _mm_add_pd(yr, tr)); _mm_storeu_pd(ai + j, _mm_add_pd(yi, ti));
+                }
+#else
+                for (int j = 0; j < half; ++j) {
+                    const double tr = br[j] * wr[j] - bi[j] * wi[j], ti = br[j] * wi[j] + bi[j] * wr[j];
+                    br[j] = ar[j] - tr; bi[j] = ai[j] - ti; ar[j] += tr; ai[j] += ti;
+                }
+#endif
+            }
+        }
+    }
+    // FOCUS sets how wide a neighbourhood each bin is compared with, and how wide each cut is.
     void shape(double focus) {
         shapedFor = focus;
         const int H = N / 2;
-        // Width of each cut: broad skirts at FOCUS 0, just the offending frequency at 100.
-        const double spread = 0.12 * (1 - focus) * (1 - focus) + 0.002;
         for (int k = 0; k <= H; ++k) {
-            // FOCUS narrows the neighbourhood too, so only the peaks themselves count as sticking out.
             loOf[(size_t) k] = std::max(0, k - std::max(6, (int) (k * (0.42 - 0.24 * focus))));
             hiOf[(size_t) k] = std::min(H, k + std::max(6, (int) (k * (0.55 - 0.30 * focus))));
-            decay[(size_t) k] = std::exp(-1.0 / (spread * k + 0.35));
+            invSpan[(size_t) k] = 1.0 / (hiOf[(size_t) k] - loOf[(size_t) k] + 1);
         }
     }
     void frame(double amount, double focus) {
         for (int i = 0; i < N; ++i) {
             const size_t j = (size_t) ((pos + i) & (N - 1));
-            z[(size_t) i] = { inL[j] * win[(size_t) i], inR[j] * win[(size_t) i] };
+            re[(size_t) i] = inL[j] * win[(size_t) i]; im[(size_t) i] = inR[j] * win[(size_t) i];
         }
-        fft(false);
+        fft();
         const int H = N / 2;
         const double norm = 1.0 / (double(N) * N);
         sum[0] = 0;
         for (int k = 0; k <= H; ++k) {
-            const double p = (std::norm(z[(size_t) k]) + std::norm(z[(size_t) ((N - k) & (N - 1))])) * norm;
+            const size_t n = (size_t) ((N - k) & (N - 1));
+            const double p = (re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k] + re[n] * re[n] + im[n] * im[n]) * norm;
             auto& s = pw[(size_t) k];
             s = p + (p > s ? att : rel) * (s - p);
-            db[(size_t) k] = 10 * std::log10(s + 1e-14);
+            db[(size_t) k] = fastDb(s + 1e-14);
             sum[(size_t) k + 1] = sum[(size_t) k] + db[(size_t) k];
         }
         const double thresh = 10.0 - 4.0 * amount, depth = 0.45 + 0.4 * amount, limit = 10.0 * amount;
         if (focus != shapedFor) shape(focus);
         for (size_t k = 0; k <= (size_t) H; ++k) {
-            const double env = (sum[(size_t) hiOf[k] + 1] - sum[(size_t) loOf[k]]) / (hiOf[k] - loOf[k] + 1);
+            const double env = (sum[(size_t) hiOf[k] + 1] - sum[(size_t) loOf[k]]) * invSpan[k];
             const double pile = pileOf[k];
             const double excess = db[k] - env - (thresh - 1.2 * pile);
-            target[k] = db[k] > -100 ? std::min(std::max(excess, 0.0) * depth * (1 + 0.2 * pile), limit * (1 + 0.2 * pile)) * weight[k] : 0.0;
+            want[k] = db[k] > -100 ? std::min(std::max(excess, 0.0) * depth * (1 + 0.2 * pile), limit * (1 + 0.2 * pile)) * weight[k] : 0.0;
         }
-        for (int pass = 0; pass < 2; ++pass) {
-            double carry = 0;
-            for (int i = 0; i <= H; ++i) {
-                const int k = pass == 0 ? i : H - i;
-                if (carry > 0.01) carry *= decay[(size_t) k]; else carry = 0;
-                carry = std::max(carry, target[(size_t) k]);
-                target[(size_t) k] = carry;
-            }
+        // The peaks, strongest first.
+        found.clear();
+        for (int k = 2; k < H - 1; ++k)
+            if (want[(size_t) k] > 0.1 && db[(size_t) k] >= db[(size_t) k - 1] && db[(size_t) k] > db[(size_t) k + 1]) found.push_back(k);
+        std::sort(found.begin(), found.end(), [this](int a, int b) { return want[(size_t) a] > want[(size_t) b]; });
+
+        const double q = 5.0 * std::pow(10.0, focus), bin = sr / N;
+        struct Pick { double freq, cut; };
+        std::array<Pick, kBells> picks {};
+        int count = 0;
+        for (int k : found) {
+            if (count == kBells) break;
+            const double l = db[(size_t) k - 1], c = db[(size_t) k], r = db[(size_t) k + 1];
+            const double bend = l - 2 * c + r;
+            const double freq = (k + (bend < -1.0e-9 ? std::clamp(0.5 * (l - r) / bend, -0.5, 0.5) : 0.0)) * bin;
+            // What the bells already chosen take off here counts, so neighbouring cuts do not pile up.
+            double left = want[(size_t) k];
+            for (int i = 0; i < count; ++i) { const double d = 2.0 * (freq - picks[(size_t) i].freq) / (picks[(size_t) i].freq / q); left -= picks[(size_t) i].cut / (1.0 + d * d); }
+            if (left > 0.1) picks[(size_t) count++] = { freq, left };
         }
-        double most = 0;
-        for (int k = 0; k <= H; ++k) {
-            const double t = target[(size_t) k];
-            auto& v = red[(size_t) k];
-            v = t + (t > v ? up : down) * (v - t);
-            most = std::max(most, v);
-            if (v < 1.0e-4) continue;                            // under a thousandth of a dB: leave the bin alone
-            const double g = std::exp(-0.11512925464970228 * v);
-            z[(size_t) k] *= g;
-            if (k > 0 && k < H) z[(size_t) (N - k)] *= g;
+        // Hand each peak to the bell already sitting on it, or to a free one.
+        for (auto& b : bells) { b.claimed = false; b.target = 0; }
+        std::array<bool, kBells> placed {};
+        for (int i = 0; i < count; ++i) {
+            Bell* best = nullptr;
+            double near = std::max(1.5 * bin, picks[(size_t) i].freq * 0.06);
+            for (auto& b : bells)
+                if (b.on && !b.claimed && std::abs(b.freq - picks[(size_t) i].freq) < near) { near = std::abs(b.freq - picks[(size_t) i].freq); best = &b; }
+            if (best) { take(*best, picks[(size_t) i].freq, picks[(size_t) i].cut, q, false); placed[(size_t) i] = true; }
         }
-        fft(true);
-        const double scale = 0.5 / N;                              // inverse FFT and 4x overlap
-        for (int i = 0; i < N; ++i) {
-            const size_t j = (size_t) ((pos + i) & (N - 1));
-            accL[j] += z[(size_t) i].real() * win[(size_t) i] * scale;
-            accR[j] += z[(size_t) i].imag() * win[(size_t) i] * scale;
+        for (int i = 0; i < count; ++i) {
+            if (placed[(size_t) i]) continue;
+            for (auto& b : bells)
+                if (!b.on) { take(b, picks[(size_t) i].freq, picks[(size_t) i].cut, q, true); break; }
         }
-        ++frames;
-        if (amount <= 0 && most < 0.05) { active = false; std::fill(red.begin(), red.end(), 0.0); }
+        const int steps = std::max(1, hop / 32);
+        for (auto& b : bells) {
+            if (!b.on) continue;
+            if (!b.claimed && b.q != q) { b.q = q; b.width = b.freq / q; set(b); }
+            b.aim = b.target + (b.target > b.aim ? up : down) * (b.aim - b.target);
+            if (b.aim < 0.008) b.aim = 0;
+            b.step = (b.aim - b.cut) / steps;
+        }
+        if ((++analysed & 2) == 0) ++frames;                       // the display only needs about 60 a second
+        if (amount <= 0) {
+            bool any = false; for (auto& b : bells) any = any || b.on;
+            if (!any) { active = false; ++frames; }
+        }
     }
-    double sr = 48000, fade = 0;
-    int N = 2048, hop = 512, pos = 0, since = 0, warm = 0;
+    void take(Bell& b, double freq, double cut, double q, bool fresh) {
+        if (fresh) { b.on = true; b.cut = b.aim = 0; b.filter.reset(); }
+        const double moved = fresh ? freq : b.freq + 0.5 * (freq - b.freq);
+        b.claimed = true; b.target = cut; b.freq = moved; b.q = q; b.width = moved / q;
+        b.g = std::tan(kPi * std::min(moved, sr * 0.47) / sr);
+        set(b);
+    }
+    double sr = 48000;
+    int N = 1024, hop = 256, pos = 0, since = 0, filled = 0, tick = 0;
     bool active = false;
-    unsigned frames = 0;
-    std::vector<double> win, inL, inR, accL, accR, pw, db, red, target, sum, weight, pileOf, decay;
-    std::vector<int> loOf, hiOf;
+    unsigned frames = 0, analysed = 0;
+    std::vector<double> win, inL, inR, pw, db, want, sum, weight, pileOf, invSpan, re, im, twr, twi;
+    std::vector<int> loOf, hiOf, found;
     double att = 0, rel = 0, up = 0, down = 0, shapedFor = -1;
-    std::vector<std::complex<double>> tw, z;
     std::vector<int> rev;
+    std::array<Bell, kBells> bells;
 };
 
 // ---------------------------------------------------------------- limiter
@@ -564,8 +672,11 @@ struct LimParams {
     bool optoAutoHf = false;
     int optoSc = 0;                          // 0 flat, 1 = 100 Hz, 2 = 200 Hz
     double fetDb = 0, fetAttackMs = 1;       // Slam: how far below the ceiling the FET stage starts
-    double transient = 0, width = 1;         // Future
-    double lookMs = 4;                       // look-ahead, up to 8 ms; latency stays the same
+    double lookMs = 1.5;                     // look-ahead of the final stage; latency stays the same
+    double attackMs = 0.5;                   // Future: how fast its first gain stage grabs (slow lets transients through)
+    double kneeDb = 0;                       // Future: soft knee
+    double enhance = 0;                      // Future: 0..1.25, loudness and density before the limiter
+    bool autoGain = false;                   // Future: a slower second stage that rides sustained level
 };
 
 // Look-ahead true-peak limiter. It always runs: switching the limiter section off
@@ -577,8 +688,8 @@ public:
     void prepare(double s) {
         sr = s;
         for (auto& x : sat) x.prepare(s);
-        maxLook = std::max(16, (int) std::lround(0.008 * sr));
-        look = std::clamp((int) std::lround(0.004 * sr), 8, maxLook);
+        maxLook = std::max(16, (int) std::lround(0.0015 * sr));
+        look = maxLook;
         for (int ph = 0; ph < 3; ++ph) {
             const double frac = (ph + 1) / 4.0;
             for (int k = 0; k < 2 * kDet; ++k) {
@@ -590,6 +701,7 @@ public:
         for (auto* v : { &needRing, &relRing, &gainRing }) v->assign((size_t) maxLook, 1.0);
         dqV.assign((size_t) maxLook + 1, 1.0);
         dqI.assign((size_t) maxLook + 1, 0);
+        softK = 1.0 - std::exp(-2 * kPi * 9000 / sr);
         reset();
     }
     int latency() const { return maxLook - 1 + kDet + Saturator::kLatency; }
@@ -599,12 +711,12 @@ public:
         for (auto& h : hist) h.fill(0);
         for (auto& d : delay) std::fill(d.begin(), d.end(), 0.0);
         for (auto* v : { &needRing, &relRing, &gainRing }) std::fill(v->begin(), v->end(), 1.0);
-        hold = 1; lift = 0; wait = 0;
-        cHoldA = cHoldR = cLiftA = cLiftR = {};
+        stage = ride = top = 0; topFor = wait = 0;
+        cHoldA = cHoldR = cAtk = cStage = {};
         rsum = look; rel = 1; opto = 0; lastInter = 0; n = 0; head = tail = 0; pos = 0; dpos = 0; meter = 0;
-        cOptoA = cOptoR = cRel = cFetA = cFetR = cFast = cSlowT = {}; gIn = gColor = gCeil = gOut = gWidth = gMake = {};
+        cOptoA = cOptoR = cRel = cFetA = cFetR = {}; gIn = gColor = gCeil = gOut = gMake = gEnh = {};
         for (auto& f : scF) f.reset();
-        fet = fast = slowEnv = 0; inPk = 0; count = 0;
+        fet = 0; count = 0; softer = {};
     }
     double gainReductionDb() const { return meter; }
     double optoReductionDb() const { return opto; }
@@ -612,11 +724,13 @@ public:
 
     void process(double& l, double& r, const LimParams& p) {
         const bool on = p.on;
-        const int wanted = std::clamp((int) std::lround(p.lookMs * 0.001 * sr), 8, maxLook);
+        const int wanted = std::clamp((int) std::lround(p.lookMs * 0.001 * sr), 2, maxLook);
         if (wanted != look) setLook(wanted);
-        double in = inGain(gIn(on ? p.input : 0.0));
+        const double in = inGain(gIn(on ? p.input : 0.0));
         const double ceilingDb = gCeil(p.ceilingDb);
-        double color = on ? p.color : 0.0, releaseMs = p.releaseMs;
+        const double color = on ? p.color : 0.0, releaseMs = p.releaseMs;
+        const double ceil = ceilGain(ceilingDb);
+        const double target = ceil * 0.973;                  // 0.24 dB safety margin for true peak
         double a = l * in, b = r * in;
 
         if (on && p.model == LimModel::Slam) {
@@ -641,25 +755,64 @@ public:
         } else {
             opto = fet = 0;
         }
-        if (on && p.model == LimModel::Future) {
-            const double pk = std::max(std::abs(a), std::abs(b));
-            const double cf = cFast(8.0, sr), cs = cSlowT(120.0, sr);
-            fast = std::max(pk, cf * fast + (1 - cf) * pk);
-            slowEnv = cs * slowEnv + (1 - cs) * pk;
-            double goal = 0;                              // lift onsets back up, smoothly
-            if (p.transient > 0 && slowEnv > 1e-4) goal = 3.0 * p.transient * std::clamp((fast / (slowEnv * 2.5)) - 1.0, 0.0, 1.0);
-            const double cl = goal > lift ? cLiftA(3.0, sr) : cLiftR(60.0, sr);
-            lift = goal + cl * (lift - goal);
-            if (lift > 0.001) { const double gl = dbToGain(lift); a *= gl; b *= gl; }
-            const double width = gWidth(p.width), m = 0.5 * (a + b), s = 0.5 * (a - b) * width;
-            a = m + s; b = m - s;
-        }
 
-        std::array<double, 2> x { sat[0].process(a, gColor(color), p.asym), sat[1].process(b, gColor.v, p.asym) };
+        double pre = 0;                                       // Future's first stage: attack, release, knee, auto gain
+        if (on && p.model == LimModel::Future) {
+            const double pk = std::max(std::abs(a), std::abs(b)), knee = p.kneeDb;
+            double want = 0;
+            if (pk > target * kneeLo(-0.5 * knee)) {
+                const double over = gainToDb(pk / target), k = over + 0.5 * knee;
+                want = knee > 0.05 && over < 0.5 * knee ? k * k / (2.0 * knee) : over;
+            }
+            // Hold the deepest recent reduction for up to 12 ms, so bass is not reshaped cycle by cycle.
+            if (want >= top * 0.97) { top = std::max(top, want); topFor = (int) (std::min(p.releaseMs, 12.0) * 0.001 * sr); }
+            else if (topFor > 0) --topFor;
+            else top = want;
+            const double aim = std::max(want, top);
+            const double c = aim > stage ? cAtk(p.attackMs, sr) : cStage(p.releaseMs, sr);
+            stage = aim + c * (stage - aim);
+            pre = stage;
+            if (p.autoGain) {                                 // a slower gain ride under it, so long loud parts don't pump
+                const double ch = stage > ride ? cHoldA(150.0, sr) : cHoldR(900.0, sr);
+                ride = stage + ch * (ride - stage);
+                pre = std::max(stage, ride);
+            } else ride = 0;
+            if (pre > 0.001) { const double g = dbToGain(-pre); a *= g; b *= g; }
+        } else { stage = ride = top = 0; topFor = 0; }
+
+        std::array<double, 2> x {};
+        const double enh = gEnh(on && p.model == LimModel::Future ? p.enhance : 0.0);
+        if (enh > 1.0e-4) {
+            // ENHANCE: push into a soft ceiling before the limiter, so it gets louder and denser
+            // while the limiter has less to do. What the clipper adds is rolled off above 9 kHz.
+            const double push = 1.0 + 0.45 * enh, knee = (0.82 - 0.22 * enh) * target, room = target - knee;
+            const double blend = std::min(1.0, 1.1 * enh);    // eases in, so low settings stay clean
+            const double in2[2] = { a, b };
+            for (int c = 0; c < 2; ++c) {
+                const double y = sat[(size_t) c].processWith(in2[c], [&](double s) {
+                    const double v = s * push, m = std::abs(v);
+                    return m <= knee ? v : std::copysign(knee + room * softCurve((m - knee) / room), v);
+                });
+                // the same delay as the oversampled path, so the added part can be separated and smoothed
+                auto& s = softer[(size_t) c];
+                const double clean = s.line[(size_t) s.at] * push;
+                s.line[(size_t) s.at] = in2[c]; s.at = (s.at + 1) % Saturator::kLatency;
+                s.low += softK * ((y - clean) - s.low);
+                x[(size_t) c] = clean + blend * s.low;
+            }
+        } else {
+            x = { sat[0].process(a, gColor(color), p.asym), sat[1].process(b, gColor.v, p.asym) };
+            for (int c = 0; c < 2; ++c) {                      // keeps ENHANCE ready to fade in
+                auto& s = softer[(size_t) c];
+                s.line[(size_t) s.at] = c == 0 ? a : b; s.at = (s.at + 1) % Saturator::kLatency; s.low = 0;
+            }
+        }
         const double outGain = outDbGain(gOut(on ? p.output : 0.0));
         const double clipAt = clipDbGain(ceilingDb + 1.0);
+        // Future's output fader turns down after the limiter; the other two push into it.
+        const bool trim = on && p.model == LimModel::Future;
         for (auto& v : x) {
-            v *= outGain;
+            if (!trim) v *= outGain;
             if (on && p.clip && std::abs(v) > 0.7 * clipAt)
                 v = std::copysign(clipAt * (0.7 + 0.3 * std::tanh((std::abs(v) / clipAt - 0.7) / 0.3)), v);
         }
@@ -671,17 +824,12 @@ public:
             h[(size_t) pos] = h[(size_t) (pos + 2 * kDet)] = x[(size_t) ch];
             const double* w = h.data() + pos + 1;            // oldest .. newest
             centre = std::max(centre, std::abs(w[kDet - 1]));
-            for (const auto& ph : fir) {
-                const double s = dot(ph.data(), w, 2 * kDet);
-                inter = std::max(inter, std::abs(s));
-            }
+            for (const auto& ph : fir) inter = std::max(inter, std::abs(dot(ph.data(), w, 2 * kDet)));
         }
         pos = (pos + 1) % (2 * kDet);
         const double peak = std::max({ centre, inter, lastInter });
         lastInter = inter;
 
-        const double ceil = ceilGain(ceilingDb);
-        const double target = ceil * 0.973;                  // 0.24 dB safety margin for true peak
         const double need = peak > target ? target / peak : 1.0;
 
         // Sliding minimum over the look-ahead window.
@@ -691,32 +839,30 @@ public:
         while (dqI[(size_t) head] <= n - look) head = (head + 1) % (maxLook + 1);
         const double held = dqV[(size_t) head];
 
-        const double rc = cRel(releaseMs, sr);
-        if (held <= rel) { rel = held; wait = (int) (std::min(releaseMs, 12.0) * 0.001 * sr); }
+        const double rc = cRel(on && p.model == LimModel::Future ? 60.0 : releaseMs, sr);     // Future's RELEASE belongs to its first stage
+        const int holdFor = (int) (std::min(releaseMs, 12.0) * 0.001 * sr);
+        if (held <= rel) { rel = held; wait = holdFor; }
+        else if (held <= rel * 1.004) wait = holdFor;        // a peak as big as the last keeps the hold alive: clean bass
         else if (wait > 0) --wait;
         else rel = std::min(held, 1.0 + (rel - 1.0) * rc);
-        double use = rel;
-        if (on && p.model == LimModel::Future) {      // a second, slower stage rides sustained level to stop pumping
-            const double ch = held < hold ? cHoldA(60.0, sr) : cHoldR(500.0, sr);
-            hold = held + ch * (hold - held);
-            use = std::min(rel, hold);
-        } else hold = 1.0;
+        const double use = rel;
         rsum += use - relRing[(size_t) ((n - look + maxLook) % maxLook)];
         relRing[slot] = use;
         gainRing[slot] = std::min(1.0, rsum / look);
         // A shorter window is delayed to match, so the latency never changes.
         const double gain = gainRing[(size_t) ((n - (maxLook - look) + maxLook) % maxLook)];
         ++n;
-        meter = (gain < 1.0 ? -gainToDb(gain) : 0.0) + opto + fet;
+        meter = (gain < 1.0 ? -gainToDb(gain) : 0.0) + opto + fet + pre;
 
         const int size = (int) delay[0].size();
         const int lag = maxLook - 1 + kDet;
+        const double after = trim ? std::min(1.0, outGain) : 1.0;
         std::array<double, 2> y;
         for (int ch = 0; ch < 2; ++ch) {
             delay[(size_t) ch][(size_t) dpos] = x[(size_t) ch];
             y[(size_t) ch] = delay[(size_t) ch][(size_t) ((dpos + size - lag) % size)] * gain;
             // Last line of defence: nothing may leave above the ceiling.
-            y[(size_t) ch] = std::clamp(y[(size_t) ch], -ceil, ceil);
+            y[(size_t) ch] = std::clamp(y[(size_t) ch], -ceil, ceil) * after;
         }
         dpos = (dpos + 1) % size;
         l = y[0]; r = y[1];
@@ -738,25 +884,27 @@ private:
             rsum += relRing[slot];
         }
     }
-    double sr = 48000, rsum = 1, rel = 1, opto = 0, lastInter = 0, meter = 0;
-    int look = 192, pos = 0, dpos = 0, head = 0, tail = 0;
+    struct Soften { std::array<double, Saturator::kLatency> line {}; int at = 0; double low = 0; };
+    double sr = 48000, rsum = 1, rel = 1, opto = 0, lastInter = 0, meter = 0, softK = 0.5;
+    int look = 72, pos = 0, dpos = 0, head = 0, tail = 0;
     long long n = 0;
     std::array<Saturator, 2> sat;
-    Coef cOptoA, cOptoR, cRel, cFetA, cFetR, cFast, cSlowT;
-    Glide gIn, gColor, gCeil, gOut, gWidth, gMake;
+    std::array<Soften, 2> softer;
+    Coef cOptoA, cOptoR, cRel, cFetA, cFetR;
+    Glide gIn, gColor, gCeil, gOut, gMake, gEnh;
     std::array<Svf, 2> scF;
     SvfCoefs scC;
-    double fet = 0, fast = 0, slowEnv = 0, inPk = 0;
+    double fet = 0;
     int count = 0;
     std::array<std::array<double, 2 * kDet>, 3> fir {};
     std::array<std::array<double, 4 * kDet>, 2> hist {};
     std::array<std::vector<double>, 2> delay;
     std::vector<double> needRing, relRing, gainRing, dqV;
-    int maxLook = 384;
-    double hold = 1, lift = 0;
-    int wait = 0;
-    Coef cHoldA, cHoldR, cLiftA, cLiftR;
-    DbGain inGain, outDbGain, clipDbGain, ceilGain;
+    int maxLook = 72;
+    double stage = 0, ride = 0, top = 0;
+    int wait = 0, topFor = 0;
+    Coef cHoldA, cHoldR, cAtk, cStage;
+    DbGain inGain, outDbGain, clipDbGain, ceilGain, kneeLo;
     std::vector<long long> dqI;
 };
 
@@ -819,88 +967,201 @@ private:
     std::array<Svf, 2> lp, hp, lo, hi;
 };
 
-// ---------------------------------------------------------------- BUFFS: saturation, warmth, air
+// ---------------------------------------------------------------- BUFFS: saturation, WUMBO, warmth, air
+// The saturation half (process drive) runs before the EQ and compressor; warmth and air come after them.
 enum class SatStyle { Area51 = 0, Analog, Tube };
 struct BuffParams {
     bool on = false;
     SatStyle style = SatStyle::Area51;
     double sat = 0, color = 0.5, hpHz = 20, warmth = 0, air = 0;     // sat, color, warmth, air are 0..1
     double mix = 1;                                                  // how much of the saturation is blended in
+    bool wumbo = false;                                              // the one-button "make it bigger"
+};
+
+// One switch that does what a small mastering chain would: console and tape style saturation,
+// mid/side shaping (mono weight in the bass, a wider top) and extra harmonics off the low end.
+// Levels are measured as it goes, so it behaves the same on a quiet mix and a loud one.
+class Wumbo {
+public:
+    void prepare(double s) {
+        sr = s;
+        kSub = 1.0 - std::exp(-2 * kPi * 110 / sr);
+        kTop = 1.0 - std::exp(-2 * kPi * 6000 / sr);
+        kRms = 1.0 - std::exp(-1.0 / (0.3 * sr));
+        sideCut = SvfCoefs::make(FilterType::LowCut, 130, 0.707, 0, sr);
+        sideAir = SvfCoefs::make(FilterType::HighShelf, 5500, 0.6, 3.0, sr);
+        bump    = SvfCoefs::make(FilterType::Bell, 68, 0.9, 1.6, sr);
+        box     = SvfCoefs::make(FilterType::Bell, 360, 0.8, -1.3, sr);
+        bite    = SvfCoefs::make(FilterType::Bell, 2400, 0.7, 0.7, sr);
+        subHp   = SvfCoefs::make(FilterType::LowCut, 45, 0.707, 0, sr);
+        reset();
+    }
+    void reset() {
+        for (auto* f : { &fCut, &fAir, &fBump, &fBox, &fBite, &fSub }) f->reset();
+        low = {}; top = {}; zLast = {}; rLast = { 1, 1 }; xLast = {}; hz = 0; hr = 1; power = 0; amt = 0; running = false;
+    }
+    void process(double& l, double& r, bool wanted) {
+        if (!wanted && !running) return;
+        running = true;
+        amt += 0.002 * ((wanted ? 1.0 : 0.0) - amt);
+        const double dryL = l, dryR = r;
+        double m = 0.5 * (l + r), s = 0.5 * (l - r);
+        power += kRms * (0.5 * (l * l + r * r) - power);
+        const double level = std::max(std::sqrt(power), 0.01);
+
+        // Low-end harmonics: take the bass, bend it, keep only what bending added.
+        low[0] += kSub * (m - low[0]); low[1] += kSub * (low[0] - low[1]);
+        const double unit = 1.6 * level, u = low[1] / unit, zs = u + 0.45, rs = softR(zs);
+        const double added = ((zs + hz) / (rs + hr) - kBias) / kBiasSlope - u;
+        hz = zs; hr = rs;
+        double harm = added * unit, dummy = harm;
+        fSub.process(harm, dummy, subHp);
+        m += 0.9 * harm;
+
+        // Mid/side shaping
+        fBump.process(m, dummy = m, bump); fBox.process(m, dummy = m, box); fBite.process(m, dummy = m, bite);
+        fCut.process(s, dummy = s, sideCut); fAir.process(s, dummy = s, sideAir);
+        double v[2] = { m + 1.12 * s, m - 1.12 * s };
+
+        // Console and tape: soft saturation on the lows and mids only, so the top stays clean.
+        const double ceil = std::max(3.2 * level, 0.2), inv = 1.0 / ceil;
+        for (size_t c = 0; c < 2; ++c) {
+            top[c] += kTop * (v[c] - top[c]);
+            const double body = top[c], sheen = v[c] - top[c];
+            const double z = body * inv, rz = softR(z);
+            // anti-aliased average of the curve; the straight part is not averaged, so nothing gets dull
+            const double bent = (z + zLast[c]) / (rz + rLast[c]) - 0.5 * (z + xLast[c]);
+            zLast[c] = z; rLast[c] = rz; xLast[c] = z;
+            v[c] = (body + bent * ceil) * 1.04 + sheen;
+        }
+        l = dryL + amt * (v[0] * 0.97 - dryL);
+        r = dryR + amt * (v[1] * 0.97 - dryR);
+        if (!wanted && amt < 0.001) reset();
+    }
+private:
+    static constexpr double kBias = 0.4223909;                      // softCurve(0.45)
+    static constexpr double kBiasSlope = 0.8270013;                 // and its slope there
+    double sr = 48000, kSub = 0, kTop = 0, kRms = 0, hz = 0, hr = 1, power = 0, amt = 0;
+    bool running = false;
+    std::array<double, 2> low {}, top {}, zLast {}, rLast { 1, 1 }, xLast {};
+    Svf2 fCut, fAir, fBump, fBox, fBite, fSub;
+    SvfCoefs sideCut, sideAir, bump, box, bite, subHp;
+};
+
+// AIR, in the manner of a dynamic "fresh air" exciter: two high shelves (presence and air) that lift
+// quiet detail the most and back off as the top end gets loud, so it opens up without turning harsh.
+class Air {
+public:
+    void prepare(double s) {
+        sr = s;
+        kMid = 1.0 - std::exp(-2 * kPi * 3500 / sr);
+        kHigh = 1.0 - std::exp(-2 * kPi * std::min(10000.0, sr * 0.3) / sr);
+        atk = 1.0 - std::exp(-1.0 / (0.0015 * sr)); rel = 1.0 - std::exp(-1.0 / (0.070 * sr));
+        kRef = 1.0 - std::exp(-1.0 / (0.4 * sr));
+        reset();
+    }
+    void reset() { mid.reset(); high.reset(); dip.reset(); lpM = lpH = envM = envH = ref = 0; count = 0; on = false; lifted = { 0, 0 }; }
+    double liftDb(int band) const { return lifted[(size_t) band]; }
+    void process(double& l, double& r, double amount) {
+        if (amount < 1.0e-4) { if (on) reset(); return; }
+        on = true;
+        const double m = 0.5 * (l + r);
+        lpM += kMid * (m - lpM); lpH += kHigh * (m - lpH);
+        const double hm = std::abs(m - lpM), hh = std::abs(m - lpH);
+        envM += (hm > envM ? atk : rel) * (hm - envM);
+        envH += (hh > envH ? atk : rel) * (hh - envH);
+        ref += kRef * (m * m - ref);
+        if (count == 0) {
+            const double base = std::sqrt(ref) + 1.0e-4;
+            auto lift = [](double env, double limit) { if (env <= limit) return 1.0; const double q = std::sqrt(limit / env); return 0.3 + 0.7 * q * std::sqrt(q); };
+            lifted[0] = 6.5 * amount * lift(envM, 0.16 * base);
+            lifted[1] = 9.5 * amount * lift(envH, 0.07 * base);
+            cMid = SvfCoefs::make(FilterType::HighShelf, 4200, 0.55, lifted[0], sr);
+            cHigh = SvfCoefs::make(FilterType::HighShelf, 11500, 0.8, lifted[1], sr);
+            cDip = SvfCoefs::make(FilterType::Bell, 8000, 1.1, -1.5 * amount, sr);      // keeps the harsh zone down
+        }
+        count = (count + 1) % 16;
+        mid.process(l, r, cMid); high.process(l, r, cHigh); dip.process(l, r, cDip);
+    }
+private:
+    double sr = 48000, kMid = 0, kHigh = 0, atk = 0, rel = 0, kRef = 0, lpM = 0, lpH = 0, envM = 0, envH = 0, ref = 0;
+    int count = 0;
+    bool on = false;
+    std::array<double, 2> lifted {};
+    Svf2 mid, high, dip;
+    SvfCoefs cMid, cHigh, cDip;
 };
 
 class Buffs {
 public:
-    void prepare(double s) { sr = s; reset(); }
+    void prepare(double s) { sr = s; wumbo.prepare(s); air.prepare(s); reset(); }
     void reset() {
         for (auto& c : ch) c = {};
-        satG = colG = warmG = airG = mixG = {}; count = 0; awake = 0; designed = false; levelFor = -1;
+        hp.reset(); tiltHi.reset(); tiltLo.reset(); postLoF.reset(); postHiF.reset(); soften.reset(); warm.reset();
+        wumbo.reset(); air.reset();
+        satG = colG = warmG = airG = mixG = {}; count = 0; toneCount = 0; awake = 0; designed = false; levelFor = -1; warmFor = -1;
     }
-    void process(double& l, double& r, const BuffParams& p) {
+    // Saturation and WUMBO. Delays by kLatency whether or not it is doing anything.
+    void drive(double& l, double& r, const BuffParams& p) {
         const double sat = satG(p.on ? p.sat : 0.0), color = colG(p.color);
-        const double warm = warmG(p.on ? p.warmth : 0.0), air = airG(p.on ? p.air : 0.0);
         if (count == 0) {
-            const std::array<double, 4> key { color, warm, air, p.hpHz };
-            if (! designed || key != made) { design(p, color, warm, air); made = key; designed = true; }
+            const std::array<double, 2> key { color, p.hpHz };
+            if (! designed || key != made) { design(p, color); made = key; designed = true; }
             if (sat != levelFor || p.style != styleFor) { levelFor = sat; styleFor = p.style; makeup = Shaper::level(sat, p.style); }
             for (auto& c : ch) c.sat.makeup = makeup;
         }
         count = (count + 1) % 32;
-        double v[2] = { l, r };
         const bool idle = sat < 1.0e-5;
         awake = idle ? 0 : std::min(awake + 1, 256);
         const double blend = mixG(p.mix) * std::min(1.0, sat * 12.0) * std::clamp((awake - 128) / 128.0, 0.0, 1.0);
-        for (int i = 0; i < 2; ++i) {
-            auto& c = ch[(size_t) i];
+        double diff[2] = { 0, 0 };
+        if (idle) {
+            for (int i = 0; i < 2; ++i) { auto& c = ch[(size_t) i]; const double v = i == 0 ? l : r; c.sat.os.idle(v); c.delayDry(v); }
+        } else {
             // Only the change made by the saturator is filtered by COLOR and added back.
-            double in = c.hp.process(v[i], hpC);
-            in = c.tiltLo.process(c.tiltHi.process(in, preHi), preLo);
-            double shaped = in;
-            if (idle) c.sat.os.idle(in); else shaped = c.sat.run(in, sat, p.style);
-            double diff = shaped - c.delayDry(in);                    // harmonics and compression only
-            if (idle) diff = 0;
-            diff = c.postHi.process(c.postLo.process(diff, postLo), postHi);
-            diff = c.soften.process(diff, softC);
-            double y = c.delayMain(v[i]) + diff * blend;
-            y = c.warm.process(y, warmC);
-            y = c.air.process(y, airC);
-            y = c.airDip.process(y, airDipC);
-            v[i] = y;
+            double in[2] = { l, r };
+            hp.process(in[0], in[1], hpC);
+            tiltHi.process(in[0], in[1], preHi);
+            tiltLo.process(in[0], in[1], preLo);
+            for (int i = 0; i < 2; ++i) {
+                auto& c = ch[(size_t) i];
+                diff[i] = c.sat.run(in[i], sat, p.style) - c.delayDry(in[i]);     // harmonics and compression only
+            }
+            postLoF.process(diff[0], diff[1], postLo);
+            postHiF.process(diff[0], diff[1], postHi);
+            soften.process(diff[0], diff[1], softC);
         }
-        l = v[0]; r = v[1];
+        l = ch[0].delayMain(l) + diff[0] * blend;
+        r = ch[1].delayMain(r) + diff[1] * blend;
+        wumbo.process(l, r, p.on && p.wumbo);
+    }
+    // WARMTH and AIR, after the EQ and compressor.
+    void tone(double& l, double& r, const BuffParams& p) {
+        const double w = warmG(p.on ? p.warmth : 0.0), a = airG(p.on ? p.air : 0.0);
+        if (toneCount == 0 && w != warmFor) { warmFor = w; warmC = SvfCoefs::make(FilterType::LowShelf, 90, 0.75, 6.0 * w, sr); }   // 20 to about 140 Hz
+        toneCount = (toneCount + 1) % 32;
+        if (w > 1.0e-5) warm.process(l, r, warmC);
+        air.process(l, r, a);
     }
     static constexpr int kLatency = Saturator::kLatency;
+    Air air;
 private:
     struct Shaper {                                                   // 2x oversampled, anti-aliased valve stages
         Saturator os;
-        static double lc(double v) { v = std::abs(v); return v + std::log1p(std::exp(-2 * v)) - 0.6931471805599453; }
-        // One anti-aliased valve stage (tanh with bias, or the rounder tube knee). It returns x plus the
-        // smoothed curved part, and remembers its last integral so each sample works it out only once.
+        // One anti-aliased valve stage (soft curve with bias). It returns x plus the smoothed curved part,
+        // remembering the last point so each sample costs one square root and one divide.
         struct Valve {
-            double last = 0, lastF = 0, k = -1, b = 0, shift = 0, slope = 1;
-            bool tube = false, known = false;
-            void set(double newK, double newB, bool isTube) {
-                if (newK == k && newB == b && isTube == tube) return;
-                k = newK; b = newB; tube = isTube; known = false;
-                if (tube) { const double a = 1 + std::abs(b); shift = b / a; slope = k / (a * a); }
-                else      { shift = std::tanh(b); slope = k * (1 - shift * shift); }
-            }
-            double curve(double u) const {
-                const double z = k * u + b;
-                return ((tube ? z / (1 + std::abs(z)) : std::tanh(z)) - shift) / slope;
-            }
-            double area(double u) const {
-                const double z = k * u + b;
-                return ((tube ? std::abs(z) - std::log1p(std::abs(z)) : lc(z)) / k - shift * u) / slope;
+            double last = 0, z0 = 0, r0 = 1, k = -1, b = 0, a = kSoft, shift = 0, scale = 1;
+            void set(double newK, double newB, double newA) {
+                if (newK == k && newB == b && newA == a) return;
+                k = newK; b = newB; a = newA;
+                shift = softCurve(b, a); scale = 1.0 / (k * softSlope(b, a));
+                z0 = k * last + b; r0 = softR(z0, a);
             }
             double operator()(double x) {
-                const double d = x - last;
-                double y;
-                if (std::abs(d) > 1.0e-5) {
-                    const double here = area(x), there = known ? lastF : area(last);
-                    y = (here - there) / d - 0.5 * (x + last);
-                    lastF = here; known = true;
-                } else { const double m = 0.5 * (x + last); y = curve(m) - m; known = false; }
-                last = x;
+                const double z = k * x + b, rz = softR(z, a);
+                const double y = ((z + z0) / (rz + r0) - shift) * scale - 0.5 * (x + last);
+                z0 = z; r0 = rz; last = x;
                 return x + y;
             }
         };
@@ -909,33 +1170,28 @@ private:
         static double level(double amount, SatStyle style) {
             if (amount < 1.0e-4) return 1.0;
             const double drive = 0.05 + 6.0 * amount * amount;
-            auto v = [](double u, double k, double b) { const double tb = std::tanh(b); return (std::tanh(k * u + b) - tb) / (k * (1 - tb * tb)); };
+            auto v = [](double u, double k, double b, double a) { return (softCurve(k * u + b, a) - softCurve(b, a)) / (k * softSlope(b, a)); };
             auto curve = [&](double s) {
-                if (style == SatStyle::Area51) return v(v(s, drive * 0.75, 0.08), drive * 0.55, 0.35) + 0.25 * amount * (v(s, drive * 1.6, 0.2) - s);
-                if (style == SatStyle::Analog) return v(v(s, drive * 0.6, 0.55), drive * 0.5, 0.0);
-                const double k = drive * 1.3, b = 0.45, a = 1 + b, z = k * s + b;
-                return (z / (1 + std::abs(z)) - b / a) / (k / (a * a));
+                if (style == SatStyle::Area51) return v(v(s, drive * 0.75, 0.08, kSoft), drive * 0.55, 0.35, kSoft) + 0.25 * amount * (v(s, drive * 1.6, 0.2, kSoft) - s);
+                if (style == SatStyle::Analog) return v(v(s, drive * 0.6, 0.55, kSoft), drive * 0.5, 0.0, kSoft);
+                return v(s, drive * 1.15, 0.7, 1.0);
             };
             const double ref = 0.25, out = 0.5 * (curve(ref) - curve(-ref));
             return std::pow(ref / std::max(out, 1.0e-6), 0.9);
         }
         double makeup = 1;
         double run(double x, double amount, SatStyle style) {
-            const bool working = amount >= 1.0e-4;
-            if (working) {
-                const double drive = 0.05 + 6.0 * amount * amount;
-                if (style == SatStyle::Area51)      { v1.set(drive * 0.75, 0.08, false); v2.set(drive * 0.55, 0.35, false); v3.set(drive * 1.6, 0.2, false); }
-                else if (style == SatStyle::Analog) { v1.set(drive * 0.6, 0.55, false);  v2.set(drive * 0.5, 0.0, false); }
-                else                                { v1.set(drive * 1.3, 0.45, true); }
-            }
+            const double drive = 0.05 + 6.0 * amount * amount;
+            if (style == SatStyle::Area51)      { v1.set(drive * 0.75, 0.08, kSoft); v2.set(drive * 0.55, 0.35, kSoft); v3.set(drive * 1.6, 0.2, kSoft); }
+            else if (style == SatStyle::Analog) { v1.set(drive * 0.6, 0.55, kSoft);  v2.set(drive * 0.5, 0.0, kSoft); }
+            else                                { v1.set(drive * 1.15, 0.7, 1.0); }
             return os.processWith(x, [&](double s) {
-                if (! working) return s;
                 double y = s;
                 if (style == SatStyle::Area51)          // pentode into triode, plus a parallel valve
                     y = v2(v1(s)) + 0.25 * amount * (v3(s) - s);
                 else if (style == SatStyle::Analog)     // class A preamp into iron
                     y = v2(v1(s));
-                else                                    // tube: rounder knee, rich in 2nd harmonic
+                else                                    // tube: earlier, rounder knee, rich in 2nd harmonic
                     y = v1(s);
                 return y * makeup;
             });
@@ -943,13 +1199,12 @@ private:
     };
     struct Channel {
         Shaper sat;
-        Svf hp, tiltLo, tiltHi, postLo, postHi, soften, warm, air, airDip;
         std::array<double, kLatency> a {}, b {};
         int i = 0, j = 0;
         double delayDry(double x)  { const double y = a[(size_t) i]; a[(size_t) i] = x; i = (i + 1) % kLatency; return y; }
         double delayMain(double x) { const double y = b[(size_t) j]; b[(size_t) j] = x; j = (j + 1) % kLatency; return y; }
     };
-    void design(const BuffParams& p, double color, double warm, double air) {
+    void design(const BuffParams& p, double color) {
         const double dark = std::max(0.0, 0.5 - color) * 2, bright = std::max(0.0, color - 0.5) * 2;
         hpC     = SvfCoefs::make(FilterType::LowCut, p.hpHz, 0.707, 0, sr);
         preLo   = SvfCoefs::make(FilterType::LowShelf, 350, 0.6, 5.0 * dark - 4.0 * bright, sr);
@@ -957,19 +1212,18 @@ private:
         postLo  = SvfCoefs::make(FilterType::LowShelf, 450, 0.5, 4.0 * dark - 8.0 * bright, sr);
         postHi  = SvfCoefs::make(FilterType::HighShelf, 5000, 0.5, 5.0 * bright - 10.0 * dark, sr);
         softC   = SvfCoefs::make(FilterType::HighCut, 17000 + 3000 * bright, 0.6, 0, sr);
-        warmC   = SvfCoefs::make(FilterType::LowShelf, 90, 0.75, 6.0 * warm, sr);       // weight from 20 to about 140 Hz
-        airC    = SvfCoefs::make(FilterType::HighShelf, 12000, 0.95, 10.0 * air, sr);  // sheen above 10k
-        airDipC = SvfCoefs::make(FilterType::Bell, 8000, 1.1, -2.0 * air, sr);         // keeps the harsh zone down
     }
     double sr = 48000;
-    int count = 0, awake = 0;
+    int count = 0, toneCount = 0, awake = 0;
     Glide satG, colG, warmG, airG, mixG;
-    std::array<double, 4> made {};
-    double makeup = 1, levelFor = -1;
+    std::array<double, 2> made {};
+    double makeup = 1, levelFor = -1, warmFor = -1;
     SatStyle styleFor = SatStyle::Area51;
     bool designed = false;
     std::array<Channel, 2> ch;
-    SvfCoefs hpC, preLo, preHi, postLo, postHi, softC, warmC, airC, airDipC;
+    Wumbo wumbo;
+    Svf2 hp, tiltHi, tiltLo, postLoF, postHiF, soften, warm;
+    SvfCoefs hpC, preLo, preHi, postLo, postHi, softC, warmC;
 };
 
 // ---------------------------------------------------------------- SPARKLE: one slider of mix-bus polish
@@ -1028,7 +1282,7 @@ public:
             for (int b = 0; b < 3; ++b) band[c][b] *= gain[(size_t) b];
             // Saturation only below 3.5 kHz: its harmonics stay well clear of aliasing and fizz.
             if (drive > 1.0e-4)
-                for (int b = 0; b < 2; ++b) band[c][b] = std::tanh(drive * band[c][b]) / drive;
+                for (int b = 0; b < 2; ++b) band[c][b] = softCurve(drive * band[c][b]) / drive;
         }
         const double width[3] = { 1.0 - 0.3 * amt, 1.0 + 0.1 * amt, 1.0 + 0.28 * amt };
         l = r = 0;
@@ -1150,11 +1404,12 @@ public:
         l = std::clamp(l, -64.0, 64.0);
         r = std::clamp(r, -64.0, 64.0);
         dream.process(l, r, p.dream);
+        buffs.drive(l, r, p.buffs);                                   // saturation and WUMBO, ahead of EQ and compression
+        spark.process(l, r, p.buffs.on ? p.spark : 0.0, p.sparkMix);
         if (!p.eqPost) eq.process(l, r, p.bands, p.tilt);
         comp.process(l, r, p.comp);
         if (p.eqPost) eq.process(l, r, p.bands, p.tilt);
-        buffs.process(l, r, p.buffs);
-        spark.process(l, r, p.buffs.on ? p.spark : 0.0, p.sparkMix);
+        buffs.tone(l, r, p.buffs);                                    // warmth and air
         smoother.process(l, r, p.smooth, p.focus);
         limiter.process(l, r, p.lim);
     }

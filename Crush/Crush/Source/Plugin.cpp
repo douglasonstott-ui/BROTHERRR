@@ -10,8 +10,8 @@ using APVTS = AudioProcessorValueTreeState;
 
 static String bandId (int b, const char* what) { return "b" + String (b) + what; }
 
-namespace P { enum Id { dream, eqPos, buffsOn, satStyle, satMix, laLook, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, laIn, laInTrim, laRel, laOut, laOutTrim, laTrans, laXfmr, laWidth, laWidthOn, laBypass, irVu, tilt, smooth, focus, spark, pump, sparkMix, count }; }
-static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "satMix", "laLook", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "laIn", "laInTrim", "laRel", "laOut", "laOutTrim", "laTrans", "laXfmr", "laWidth", "laWidthOn", "laBypass", "irVu", "tilt", "smooth", "focus", "spark", "pump", "sparkMix" };
+namespace P { enum Id { dream, eqPos, buffsOn, satStyle, satMix, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, oxIn, oxAtt, oxRel, oxKnee, oxEnh, oxOut, oxAuto, irVu, tilt, smooth, focus, spark, pump, sparkMix, wumbo, count }; }
+static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "satMix", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "oxIn", "oxAtt", "oxRel", "oxKnee", "oxEnh", "oxOut", "oxAuto", "irVu", "tilt", "smooth", "focus", "spark", "pump", "sparkMix", "wumbo" };
 
 static APVTS::ParameterLayout makeLayout()
 {
@@ -96,23 +96,30 @@ static APVTS::ParameterLayout makeLayout()
     choice ("slRel", "Slam Release", { "CLIP", "10 ms", "25 ms", "50 ms", "100 ms", "200 ms", "300 ms", "500 ms", "800 ms", "1.2 s", "2 s" }, 5);
     num ("slDrive", "Slam Tube Drive", 0.0f, 100.0f, 5.0f, 0, 1.0f, "%");
     choice ("slVu", "Slam VU Source", { "GR", "I/P", "O/P" }, 0);
-    num ("laIn", "Future Input Gain", 0.0f, 24.0f, 4.0f, 0, 2.0f, "dB");
-    num ("laInTrim", "Future Input Trim", -2.0f, 2.0f, 0.0f, 0, 0.2f, "dB");
-    choice ("laRel", "Future Release", { "2 ms", "5 ms", "10 ms", "25 ms", "50 ms", "100 ms" }, 4);
-    num ("laOut", "Future Output Gain", -10.0f, 10.0f, 0.0f, 0, 2.0f, "dB");
-    num ("laOutTrim", "Future Output Trim", -2.0f, 2.0f, 0.0f, 0, 0.2f, "dB");
-    num ("laTrans", "Future Dynamic Transient", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
-    flag ("laXfmr", "Future Transformer", true);
-    choice ("laWidth", "Future Width", { "1", "2", "3", "4", "5", "6" }, 1);
-    flag ("laWidthOn", "Future Width On", false);
-    choice ("laLook", "Future Lookahead", { "0.2 ms", "1 ms", "2 ms", "4 ms", "8 ms" }, 3);
-    flag ("laBypass", "Future Limiter Bypass", false);
+    // Future: a transparent loudness limiter worked from faders.
+    auto ms = [&] (const String& id, const String& name, float lo, float hi, float def, float centre)
+    {
+        NormalisableRange<float> r (lo, hi, 0.01f);
+        r.setSkewForCentre (centre);
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def,
+               AudioParameterFloatAttributes().withLabel ("ms")
+                   .withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 2 : 0) + " ms"; })
+                   .withValueFromStringFunction ([] (const String& text) { return text.getFloatValue(); })));
+    };
+    num ("oxIn", "Future Input Gain", -18.0f, 18.0f, 4.0f, 0, 0.1f, "dB");
+    ms ("oxAtt", "Future Attack", 0.05f, 1.0f, 0.3f, 0.3f);
+    ms ("oxRel", "Future Release", 0.05f, 1000.0f, 100.0f, 80.0f);
+    num ("oxKnee", "Future Soft Knee", 0.0f, 10.0f, 3.0f, 0, 0.1f, "dB");
+    num ("oxEnh", "Future Enhance", 0.0f, 125.0f, 0.0f, 0, 1.0f, "%");
+    num ("oxOut", "Future Output Trim", -18.0f, 0.0f, 0.0f, 0, 0.1f, "dB");
+    flag ("oxAuto", "Future Auto Gain", true);
     choice ("irVu", "Thiccly VU Source", { "GR", "0 dB", "+10 dB" }, 0);
     num ("tilt", "Tilt", -6.0f, 6.0f, 0.0f, 0, 0.1f, "dB");
     num ("smooth", "Smooth", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
     num ("focus", "Smooth Focus", 0.0f, 100.0f, 50.0f, 0, 1.0f, "%");
     num ("spark", "Sparkle", 0.0f, 100.0f, 0.0f, 0, 1.0f, "%");
     num ("sparkMix", "Sparkle Mix", 0.0f, 100.0f, 100.0f, 0, 1.0f, "%");
+    flag ("wumbo", "Wumbo", false);
     num ("pump", "Comp Pump", 0.0f, 100.0f, 50.0f, 0, 1.0f, "%");
 
     for (int b = 0; b < brother::kBands; ++b)
@@ -289,7 +296,7 @@ public:
         p.sparkMix = v (P::sparkMix) / 100;
         p.eqPost = n (P::eqPos) == 1;
         p.buffs = { on (P::buffsOn), (brother::SatStyle) n (P::satStyle), v (P::sat) / 100, v (P::satColor) / 100,
-                    v (P::satHp), v (P::warmth) / 100, v (P::air) / 100, v (P::satMix) / 100 };
+                    v (P::satHp), v (P::warmth) / 100, v (P::air) / 100, v (P::satMix) / 100, on (P::wumbo) };
 
         auto& m = p.lim;
         m.on = on (P::limOn);
@@ -316,14 +323,10 @@ public:
         }
         else
         {
-            const double rel[] = { 2, 5, 10, 25, 50, 100 }, looks[] = { 0.2, 1, 2, 4, 8 };
-            m.lookMs = looks[jlimit (0, 4, n (P::laLook))];
-            m.input = v (P::laIn) + v (P::laInTrim); m.output = v (P::laOut) + v (P::laOutTrim);
-            m.releaseMs = rel[jlimit (0, 5, n (P::laRel))];
-            m.transient = v (P::laTrans) / 100;
-            m.color = on (P::laXfmr) ? 0.07 : 0.0; m.asym = 0.4;
-            m.width = on (P::laWidthOn) ? 0.9 + 0.1 * (n (P::laWidth) + 1) : 1.0;
-            if (on (P::laBypass)) { m.transient = 0; m.input = jmin (m.input, 0.0); }
+            m.input = v (P::oxIn); m.output = v (P::oxOut);
+            m.attackMs = v (P::oxAtt); m.releaseMs = v (P::oxRel); m.kneeDb = v (P::oxKnee);
+            m.enhance = v (P::oxEnh) / 100; m.autoGain = on (P::oxAuto);
+            m.color = 0; m.asym = 0;
         }
         return p;
     }
@@ -544,7 +547,7 @@ struct BrotherLook : LookAndFeel_V4
         auto cap = Rectangle<float> (d - (small ? 10 : 18), d - (small ? 10 : 18)).withCentre (c);
         if (live > 0.01f)                                   // flickering halo around the cap while it is held
         {
-            g.setColour (theme.glow.withAlpha (0.42f * live * alpha)); g.drawEllipse (cap.expanded (2.5f), small ? 3.0f : 4.5f);
+            g.setColour (theme.glow.withAlpha (0.32f * live * alpha)); g.drawEllipse (cap.expanded (2.5f), small ? 3.0f : 4.5f);
             g.setColour (theme.core.withAlpha (0.50f * live * alpha)); g.drawEllipse (cap.expanded (1.0f), 1.0f);
         }
         g.setColour (Colours::black.withAlpha (0.45f * alpha));
@@ -557,7 +560,7 @@ struct BrotherLook : LookAndFeel_V4
 
         // Pointer: a plasma filament from the core to the glass.
         const float len = cap.getWidth() * 0.46f;
-        if (heat > 0) drawSpark (g, theme, c, len * 1.05f, 0.34f * live * alpha);
+        if (heat > 0) drawSpark (g, theme, c, len * 1.05f, 0.17f * live * alpha);
         // Four fine strays rest on the big knobs. From the moment the knob is grabbed until it is let go they
         // whip around at random, throw forks, glow and flicker.
         if (len > 24.0f)
@@ -570,13 +573,13 @@ struct BrotherLook : LookAndFeel_V4
                 const float spit = heat > 0 ? heat * flicker (now, i + 3) : 0.0f;
                 const auto end = c.getPointOnCircumference (len * reach, angle + homes[i] + drift);
                 const auto line = filament (c, end, len * (0.13f + 0.20f * heat), seed + 2.0f * (float) i + pos * 9.0f + phase * (13.0f + 3.0f * (float) i));
-                drawFilament (g, theme, line, jmax (0.45f, len * 0.009f) * (1.0f + 1.4f * heat), (0.11f + 0.72f * spit) * alpha);
+                drawFilament (g, theme, line, jmax (0.45f, len * 0.009f) * (1.0f + 1.4f * heat), (0.08f + 0.36f * spit) * alpha);
                 if (heat > 0.05f)
                 {
                     const auto from = line.getPointAlongPath (line.getLength() * (0.55f + 0.2f * wander (now, 8.0, i + 17)));
                     const auto fork = from.getPointOnCircumference (len * 0.28f, angle + homes[i] + drift + 1.3f * wander (now, 8.0, i + 23));
-                    drawFilament (g, theme, filament (from, fork, len * 0.09f, phase * 21.0f + (float) i), jmax (0.4f, len * 0.007f), 0.55f * spit * alpha, true);
-                    drawSpark (g, theme, end, len * 0.22f, 0.85f * spit * alpha);
+                    drawFilament (g, theme, filament (from, fork, len * 0.09f, phase * 21.0f + (float) i), jmax (0.4f, len * 0.007f), 0.26f * spit * alpha, true);
+                    drawSpark (g, theme, end, len * 0.19f, 0.40f * spit * alpha);
                 }
             }
         }
@@ -617,19 +620,67 @@ struct BrotherLook : LookAndFeel_V4
         g.drawRoundedRectangle (r, round, 1.0f);
         if (on > 0.01f) { g.setColour (theme.core.withAlpha (0.9f * on)); g.fillRoundedRectangle (r.getCentreX() - r.getWidth() * 0.18f * on, r.getBottom() - 2.5f, r.getWidth() * 0.36f * on, 2.0f, 1.0f); }
     }
-    void drawLinearSlider (Graphics& g, int x, int y, int w, int h, float sliderAt, float, float, Slider::SliderStyle, Slider& s) override
+    // Sliders and faders. While one is held, plasma crackles along the lit track and jumps from the cap.
+    void drawLinearSlider (Graphics& g, int x, int y, int w, int h, float sliderAt, float, float, Slider::SliderStyle style, Slider& s) override
     {
-        const float cy = y + h * 0.5f;
-        const float at = (float) x + (float) w * shownValue (s, (sliderAt - (float) x) / (float) jmax (1, w));
-        const Rectangle<float> track ((float) x, cy - 3, (float) w, 6);
-        g.setColour (Colours::black.withAlpha (0.7f)); g.fillRoundedRectangle (track, 3);
-        const auto filled = track.withRight (at);
-        g.setColour (theme.glow.withAlpha (0.35f)); g.fillRoundedRectangle (filled.expanded (0, 3), 6);
-        g.setGradientFill (ColourGradient (theme.accent.darker (0.3f), (float) x, cy, theme.core, at, cy, false));
-        g.fillRoundedRectangle (filled, 3);
-        const auto thumb = Rectangle<float> (8, 22).withCentre ({ at, cy });
-        g.setColour (theme.glow.withAlpha (0.45f)); g.fillRoundedRectangle (thumb.expanded (3), 6);
-        g.setColour (theme.core); g.fillRoundedRectangle (thumb, 4);
+        const bool up = style == Slider::LinearVertical;
+        const float fx = (float) x, fy = (float) y, fw = (float) w, fh = (float) h, run = jmax (1.0f, up ? fh : fw);
+        const float pos = shownValue (s, up ? (fy + fh - sliderAt) / run : (sliderAt - fx) / run);
+        const Point<float> start = up ? Point<float> (fx + fw * 0.5f, fy + fh) : Point<float> (fx, fy + fh * 0.5f);
+        const Point<float> end = up ? start.translated (0, -fh) : start.translated (fw, 0);
+        const Point<float> at = start + (end - start) * pos;
+        const float heat = (float) s.getProperties().getWithDefault ("heat", 0.0f);
+        const float phase = (float) s.getProperties().getWithDefault ("phase", 0.0f);
+        const double now = heat > 0 ? Time::getMillisecondCounterHiRes() * 0.001 : 0.0;
+        const int stream = s.getWidth() + s.getX() * 3;
+        const float live = heat > 0 ? heat * flicker (now, stream) : 0.0f;
+        const float alpha = s.isEnabled() ? 1.0f : 0.3f;
+
+        const Rectangle<float> track (Point<float> (start.x - (up ? 3 : 0), start.y - (up ? 0 : 3)), Point<float> (end.x + (up ? 3 : 0), end.y + (up ? 0 : 3)));
+        const Rectangle<float> lit (Point<float> (start.x - (up ? 3 : 0), start.y - (up ? 0 : 3)), Point<float> (at.x + (up ? 3 : 0), at.y + (up ? 0 : 3)));
+        if (up)                                            // scale marks beside the slot
+            for (int i = 0; i <= 10; ++i)
+            {
+                const float ty = fy + fh * (float) i / 10.0f, reach = i % 5 == 0 ? 9.0f : 5.0f;
+                g.setColour (Colours::white.withAlpha (i % 5 == 0 ? 0.45f : 0.2f));
+                g.fillRect (start.x - 9 - reach, ty - 0.5f, reach, 1.0f);
+                g.fillRect (start.x + 9, ty - 0.5f, reach, 1.0f);
+            }
+        g.setColour (Colours::black.withAlpha (0.75f)); g.fillRoundedRectangle (track, 3);
+        g.setColour (theme.glow.withAlpha ((0.30f + 0.20f * live) * alpha)); g.fillRoundedRectangle (lit.expanded (up ? 3 + 2 * live : 0, up ? 0 : 3 + 2 * live), 6);
+        g.setGradientFill (ColourGradient (theme.accent.darker (0.3f).withAlpha (alpha), start.x, start.y, theme.core.withAlpha (alpha), at.x + 0.01f, at.y + 0.01f, false));
+        g.fillRoundedRectangle (lit, 3);
+
+        const float size = up ? jmin (21.0f, fw * 0.4f) : jmin (11.0f, fh * 0.55f);
+        if (heat > 0)                                      // plasma from the foot of the slot to the cap
+        {
+            const float length = start.getDistanceFrom (at);
+            for (int i = 0; i < 3 && length > 6.0f; ++i)
+            {
+                const float spit = heat * flicker (now, stream + 5 + i);
+                const float side = (i - 1) * size * 0.55f * (0.6f + 0.4f * wander (now, 9.0, stream + i));
+                const auto from = start + (up ? Point<float> (side, 0) : Point<float> (0, side));
+                const auto line = filament (from, at, size * (0.55f + 0.35f * wander (now, 8.0, stream + 11 + i)), phase * (14.0f + 3.0f * (float) i) + 2.0f * (float) i);
+                drawFilament (g, theme, line, 0.55f + 0.35f * heat, 0.55f * spit * alpha, i != 1);
+            }
+            for (int i = 0; i < 2; ++i)                    // short jumps off the cap
+            {
+                const float turn = MathConstants<float>::pi * wander (now, 11.0, stream + 31 + i);
+                const auto tip = at.getPointOnCircumference (size * (1.25f + 0.45f * wander (now, 9.0, stream + 41 + i)), turn + (float) i * MathConstants<float>::pi);
+                drawFilament (g, theme, filament (at, tip, size * 0.25f, phase * 19.0f + (float) i), 0.5f, 0.6f * live * alpha, true);
+            }
+            drawSpark (g, theme, at, size * 1.6f, 0.55f * live * alpha);
+        }
+        const auto cap = up ? Rectangle<float> (jmin (46.0f, fw * 0.72f), 22).withCentre (at) : Rectangle<float> (9, jmin (22.0f, fh)).withCentre (at);
+        g.setColour (theme.glow.withAlpha ((0.40f + 0.30f * live) * alpha)); g.fillRoundedRectangle (cap.expanded (2.5f + 1.5f * live), 7);
+        if (up)
+        {
+            g.setGradientFill (ColourGradient (theme.capTop.brighter (0.35f), at.x, cap.getY(), theme.capBottom, at.x, cap.getBottom(), false));
+            g.fillRoundedRectangle (cap, 4);
+            g.setColour (Colours::white.withAlpha (0.35f * alpha)); g.drawRoundedRectangle (cap.reduced (0.5f), 4, 1.0f);
+            g.setColour (theme.core.withAlpha (alpha)); g.fillRoundedRectangle (cap.withSizeKeepingCentre (cap.getWidth() - 8, 3), 1.5f);
+        }
+        else { g.setColour (theme.core.withAlpha (alpha)); g.fillRoundedRectangle (cap, 4); }
     }
 };
 
@@ -684,6 +735,7 @@ struct Knob : Component
         addAndMakeVisible (slider);
         if (! bare) addAndMakeVisible (label);
     }
+    void upright() { slider.setSliderStyle (Slider::LinearVertical); slider.setSliderSnapsToMousePosition (false); resized(); }
     void attach (APVTS& s, const String& id, const String& text)
     {
         attachment.reset();
@@ -691,7 +743,13 @@ struct Knob : Component
         attachment = std::make_unique<APVTS::SliderAttachment> (s, id, slider);
         if (auto* p = s.getParameter (id)) slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
     }
-    void resized() override { auto r = getLocalBounds(); if (! bare) label.setBounds (r.removeFromTop (18)); slider.setBounds (r); }
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        if (! bare) label.setBounds (r.removeFromTop (18));
+        if (slider.getSliderStyle() == Slider::LinearVertical) r.removeFromTop (6);        // room for the fader cap
+        slider.setBounds (r);
+    }
     bool bare;
     Motion motion;
     Slider slider; Label label;
@@ -1211,8 +1269,9 @@ struct Plasma
         for (int i = 1; i <= 32; ++i) path.lineTo (a + d * (i / 32.0f) + normal * off[(size_t) i]);
         return path;
     }
-    void draw (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount) const
+    void draw (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount, float shimmer = 1.0f) const
     {
+        const float presence = jmin (1.0f, amount * 3.5f) * shimmer;           // so it fades out, not blinks off
         const auto crackle = (int64) (last * 30.0);
         const int count = jlimit (2, kBolts, 2 + (int) (amount * 4.0f + kick * 3.0f));
         for (int n = 0; n < count; ++n)
@@ -1220,7 +1279,7 @@ struct Plasma
             const auto& b = bolts[(size_t) n];
             const float length = radius * jlimit (0.16f, 0.98f, b.reach * (0.45f + 0.6f * amount + 0.4f * kick));
             const auto to = from.getPointOnCircumference (length, a0 + b.pos * (a1 - a0));
-            const float alpha = jmin (1.0f, b.bright * (0.5f + 0.55f * amount + 0.4f * kick));
+            const float alpha = jmin (1.0f, b.bright * (0.5f + 0.55f * amount + 0.4f * kick)) * presence;
             const auto main = jagged (from, to, (9.0f + 20.0f * amount + 10.0f * kick) * (0.5f + 0.6f * b.reach), b.seed, crackle);
             drawFilament (g, t, main, (0.4f + 0.75f * amount + 0.55f * kick) * (0.6f + 0.6f * b.bright), alpha);
             Random fork (b.seed + 11);
@@ -1233,12 +1292,27 @@ struct Plasma
             }
             drawSpark (g, t, to, (3.0f + 8.0f * amount) * (0.6f + 0.6f * b.bright), alpha);
         }
-        drawSpark (g, t, from.translated (0, -radius * 0.2f), 10.0f + 18.0f * amount, 0.5f * amount);
+        drawSpark (g, t, from.translated (0, -radius * 0.2f), 10.0f + 18.0f * amount, 0.5f * amount * presence);
     }
     std::array<Bolt, kBolts> bolts;
     double last = 0;
     float kick = 0;
     Random rng;
+};
+
+// The glow of a gain reduction meter: lights the moment compression starts, holds the peak for an
+// instant, then takes 0.3 s to fade away.
+struct Afterglow
+{
+    bool tick (float grDb)                        // true while there is something to redraw
+    {
+        const float want = grDb > 0.05f ? std::pow (jlimit (0.0f, 1.0f, grDb / 7.0f), 0.5f) : 0.0f;
+        const float before = level;
+        if (want >= level) { level = peak = want; held = 0.04f; }
+        else if ((held -= frameDt) <= 0) level = jmax (want, level - peak * frameDt / 0.3f);
+        return level > 0.0f || before > 0.0f;
+    }
+    float level = 0, peak = 0, held = 0;
 };
 
 // Moving-needle meter.
@@ -1251,10 +1325,10 @@ struct VuMeter : Component
         needle = mode == 0 ? vu : follow (needle, vu, 0.045f, 0.11f);
         source = mode;
         average += (1.0f - std::exp (-frameDt / 0.16f)) * (gr - average);
-        if (gr > 0.05f) plasma.advance (Time::getMillisecondCounterHiRes() * 0.001, depth(), jlimit (0.0f, 1.0f, (gr - average) / 2.2f));
-        if (gr > 0.05f || std::abs (needle - drawn) > 0.01f || wasLive)
+        const bool shining = after.tick (grDb);
+        if (after.level > 0) plasma.advance (Time::getMillisecondCounterHiRes() * 0.001, after.level, jlimit (0.0f, 1.0f, (gr - average) / 2.2f));
+        if (shining || std::abs (needle - drawn) > 0.01f)
         {
-            wasLive = gr > 0.05f;
             drawn = needle;
             repaint();
         }
@@ -1267,16 +1341,17 @@ struct VuMeter : Component
     void paint (Graphics& g) override
     {
         const auto& t = themeOf (*this);
-        const float amount = depth();
+        const float amount = after.level;
+        const float shimmer = amount > 0 ? flicker (Time::getMillisecondCounterHiRes() * 0.001, getX() + 3) : 1.0f;
         const auto r = getLocalBounds().toFloat().reduced (7);
         for (int i = 3; i >= 1; --i)                                  // outer glow
         {
-            g.setColour (t.glow.withAlpha (amount * 0.22f));
+            g.setColour (t.glow.withAlpha (amount * shimmer * 0.26f));
             g.drawRoundedRectangle (r.expanded ((float) i * 2.0f), 12, 3.0f);
         }
         const auto face = t.dark ? Colour (0xff05040c) : Colour (0xff100202);
         const auto ink = t.dark ? Colour (0xffd8d2ff) : Colour (0xffffd2c4);
-        g.setColour (face.interpolatedWith (t.glow, amount * 0.45f));
+        g.setColour (face.interpolatedWith (t.glow, amount * shimmer * 0.48f));
         g.fillRoundedRectangle (r, 10);
         g.setColour (t.accent.withAlpha (0.55f)); g.drawRoundedRectangle (r, 10, 1.6f);
 
@@ -1298,25 +1373,26 @@ struct VuMeter : Component
         Graphics::ScopedSaveState clip (g);
         g.reduceClipRegion (r.toNearestInt());
         const float a = angleFor (needle);
-        if (gr > 0.15f) plasma.draw (g, t, pivot, radius, a - 0.18f - amount * 0.5f, a + 0.18f + amount * 0.5f, amount);
+        if (amount > 0.01f) plasma.draw (g, t, pivot, radius, a - 0.18f - amount * 0.5f, a + 0.18f + amount * 0.5f, amount, shimmer);
         g.setColour (t.core);
         g.drawLine ({ pivot, pivot.getPointOnCircumference (radius + 5, a) }, 2.2f);
     }
     Plasma plasma;
+    Afterglow after;
     float gr = 0, average = 0, needle = 0, drawn = 99;
-    float depth() const { return std::pow (jlimit (0.0f, 1.0f, gr / 9.0f), 0.75f); }
     int source = 0;
-    bool wasLive = false;
 };
 
-// Segmented LED bar.
+// Segmented LED bar, lying down or standing up.
 struct LedBar : Component
 {
-    LedBar (const String& n, float lo, float hi, int segs, bool reduction) : name (n), low (lo), high (hi), segments (segs), isGr (reduction) {}
+    LedBar (const String& n, float lo, float hi, int segs, bool reduction, bool standing = false)
+        : name (n), low (lo), high (hi), segments (segs), isGr (reduction), upright (standing) {}
     void set (float v)
     {
         const float next = follow (value, v, 0.009f, 0.11f);
-        if (std::abs (next - value) > 0.02f || (isGr && next > 0.2f)) { value = next; repaint(); }
+        const bool shining = isGr && after.tick (v);
+        if (std::abs (next - value) > 0.02f || shining) { value = next; repaint(); }
     }
     void paint (Graphics& g) override
     {
@@ -1324,22 +1400,105 @@ struct LedBar : Component
         auto r = getLocalBounds().toFloat();
         g.setColour (Colours::white.withAlpha (0.85f));
         g.setFont (FontOptions (10.0f, Font::bold));
-        g.drawText (name, r.removeFromLeft (44), Justification::centredLeft);
-        const float w = r.getWidth() / segments, frac = jlimit (0.0f, 1.0f, (value - low) / (high - low));
+        if (upright) g.drawText (name, r.removeFromTop (16), Justification::centred);
+        else g.drawText (name, r.removeFromLeft (44), Justification::centredLeft);
+        if (isGr && after.level > 0.01f)
+        {
+            const float shine = after.level * flicker (Time::getMillisecondCounterHiRes() * 0.001, getY() + 9);
+            g.setColour (t.glow.withAlpha (0.50f * shine)); g.fillRoundedRectangle (r, 7);
+            g.setColour (t.core.withAlpha (0.75f * shine)); g.drawRoundedRectangle (r.reduced (0.75f), 7, 1.5f);
+        }
+        const float size = (upright ? r.getHeight() : r.getWidth()) / (float) segments, frac = jlimit (0.0f, 1.0f, (value - low) / (high - low));
         for (int i = 0; i < segments; ++i)
         {
             const float at = i / (float) (segments - 1);
             const bool lit = (i + 0.5f) / segments < frac;
             const auto c = isGr ? t.accent.interpolatedWith (Colour (0xffff2222), at)
                                 : at > 0.92f ? Colour (0xffff2b2b) : at > 0.75f ? Colour (0xffffd21f) : Colour (0xff35e06a);
-            const auto seg = Rectangle<float> (r.getX() + i * w, r.getY() + 2, jmax (1.0f, w - 1.5f), r.getHeight() - 4);
+            const auto seg = upright ? Rectangle<float> (r.getX() + 3, r.getBottom() - (float) (i + 1) * size, r.getWidth() - 6, jmax (1.0f, size - 1.5f))
+                                     : Rectangle<float> (r.getX() + (isGr ? 4.0f : 0.0f) + i * size * (isGr ? 1.0f - 8.0f / r.getWidth() : 1.0f), r.getY() + (isGr ? 5 : 2),
+                                                         jmax (1.0f, size - 1.7f), r.getHeight() - (isGr ? 10 : 4));
             if (lit && isGr) { g.setColour (c.withAlpha (0.3f * frac)); g.fillRect (seg.expanded (1.5f)); }
             g.setColour (lit ? c : c.withAlpha (0.13f));
             g.fillRect (seg);
         }
     }
-    String name; float low, high; int segments; bool isGr;
+    String name; float low, high; int segments; bool isGr, upright;
     float value = -100;
+    Afterglow after;
+};
+
+// A tall glass tube for the fader limiter's gain reduction: it fills from the top, with plasma
+// crackling down inside it that glows on and dies away with the limiting.
+struct GrTube : Component
+{
+    static constexpr float kRange = 12.0f;
+    void set (float db)
+    {
+        float next = follow (value, db, 0.009f, 0.11f);
+        if (next < 0.03f) next = 0;
+        const bool shining = after.tick (db);
+        average += (1.0f - std::exp (-frameDt / 0.16f)) * (next - average);
+        if (after.level > 0) plasma.advance (Time::getMillisecondCounterHiRes() * 0.001, after.level, jlimit (0.0f, 1.0f, (next - average) / 2.2f));
+        const bool moved = next != value;
+        value = next;
+        if (shining || moved) repaint();
+    }
+    void paint (Graphics& g) override
+    {
+        const auto& t = themeOf (*this);
+        const double now = Time::getMillisecondCounterHiRes() * 0.001;
+        const float shimmer = after.level > 0 ? flicker (now, 57) : 1.0f, amount = after.level;
+        auto r = getLocalBounds().toFloat();
+        g.setColour (t.accent); g.setFont (FontOptions (13.0f, Font::bold));
+        g.drawText ("GAIN REDUCTION", r.removeFromTop (18), Justification::centred);
+        const auto readout = r.removeFromBottom (24);
+        const auto tube = r.withSizeKeepingCentre (54.0f, r.getHeight() - 8);
+        for (int i = 3; i >= 1; --i)
+        {
+            g.setColour (t.glow.withAlpha (0.20f * amount * shimmer));
+            g.drawRoundedRectangle (tube.expanded ((float) i * 2.5f), 16, 3.5f);
+        }
+        g.setColour (Colour (0xff040308).interpolatedWith (t.glow, 0.35f * amount * shimmer)); g.fillRoundedRectangle (tube, 14);
+        const float level = jlimit (0.0f, 1.0f, value / kRange);
+        const auto inner = tube.reduced (4);
+        {
+            Graphics::ScopedSaveState clip (g);
+            g.reduceClipRegion (inner.toNearestInt());
+            const auto fill = inner.withHeight (inner.getHeight() * level);
+            g.setGradientFill (ColourGradient (t.glow.withAlpha (0.35f), 0, fill.getY(), t.accent.withAlpha (0.85f), 0, fill.getBottom() + 1, false));
+            g.fillRect (fill);
+            if (amount > 0.01f)
+            {
+                const float presence = jmin (1.0f, amount * 3.5f) * shimmer;
+                const auto crackle = (int64) (now * 30.0);
+                for (int n = 0; n < 4; ++n)
+                {
+                    const auto& b = plasma.bolts[(size_t) n];
+                    const float length = inner.getHeight() * jlimit (0.06f, 1.0f, jmax (level, 0.10f) * (0.6f + 0.6f * b.reach));
+                    const Point<float> from (inner.getCentreX() + (n - 1.5f) * 7.0f, inner.getY());
+                    const Point<float> to (inner.getX() + inner.getWidth() * (0.1f + 0.8f * b.pos), inner.getY() + length);
+                    drawFilament (g, t, Plasma::jagged (from, to, 7.0f + 9.0f * amount, b.seed, crackle), 0.45f + 0.7f * amount, b.bright * presence, n > 1);
+                    drawSpark (g, t, to, 4.0f + 8.0f * amount, b.bright * presence);
+                }
+            }
+        }
+        g.setColour (t.accent.withAlpha (0.8f)); g.drawRoundedRectangle (tube, 14, 1.6f);
+        g.setColour (Colours::white.withAlpha (0.10f)); g.fillRoundedRectangle (tube.withTrimmedRight (tube.getWidth() * 0.68f).reduced (3, 8), 6);
+        g.setFont (FontOptions (10.0f, Font::bold));
+        for (int db = 0; db <= (int) kRange; db += 3)
+        {
+            const float y = inner.getY() + inner.getHeight() * (float) db / kRange;
+            g.setColour (Colours::white.withAlpha (0.55f));
+            g.fillRect (tube.getRight() + 4, y - 0.5f, 6.0f, 1.0f);
+            g.drawText (String (db), Rectangle<float> (tube.getRight() + 12, y - 6, 20, 12), Justification::centredLeft);
+        }
+        g.setColour (Colours::white); g.setFont (FontOptions (19.0f, Font::bold));
+        g.drawText (value > 0 ? "-" + String (value, 1) + " dB" : String ("0.0 dB"), readout, Justification::centred);
+    }
+    Plasma plasma;
+    Afterglow after;
+    float value = 0, average = 0;
 };
 
 // ============================================================== faceplates
@@ -1353,6 +1512,7 @@ struct Faceplate : Component
         k->attach (state, id, name);
         add (k, x, y, w, h);
     }
+    void fader (const char* id, const char* name, int x, int y, int w, int h) { knob (id, name, x, y, w, h); knobs.getLast()->upright(); }
     void sw (const char* id, const char* name, StringArray options, int x, int y, int w)
     {
         title (name, x, y, w);
@@ -1460,6 +1620,7 @@ struct CompPage : Component
         buffs.knob ("satMix", "SAT MIX", 382, 6, 108, 130);
         buffs.sw ("satStyle", "SATURATION TYPE", { "HEAT", "ANALOG", "TUBE" }, 498, 48, 224);
         buffs.title ("warm < 50 flat > bright", 140, 136, 140);
+        buffs.toggle ("wumbo", "WUMBO", 530, 8, 160);
         buffs.knob ("warmth", "WARMTH", 726, 6, 92, 130);
         buffs.knob ("air", "AIR", 818, 6, 92, 130);
         for (auto* f : { &mu, &iron, &alpha }) addChildComponent (f);
@@ -1608,17 +1769,15 @@ struct LimPage : Component
         slam.sw ("slAttack", "ATTACK", { "VF", "F", "M" }, 540, 320, 220);
         slam.knob ("slDrive", "TUBE DRIVE", 404, 190, 100, 130);
 
-        // Future: long LED ladders on top, input left, output right, extras in the centre.
-        future.add (&laIn, 40, 0, 828, 16); future.add (&laOut, 40, 22, 828, 16); future.add (&laGr, 40, 50, 828, 22);
-        future.knob ("laIn", "INPUT GAIN", 0, 90, 130, 160);   future.knob ("laInTrim", "INPUT TRIM", 130, 120, 100, 130);
-        future.knob ("laRel", "RELEASE", 250, 90, 140, 160);
-        future.knob ("laOut", "OUTPUT GAIN", 778, 90, 130, 160); future.knob ("laOutTrim", "OUTPUT TRIM", 678, 120, 100, 130);
-        future.knob ("laTrans", "DYN TRANSIENT", 510, 90, 140, 160);
-        future.knob ("laWidth", "WIDTH AMOUNT", 390, 90, 120, 160);
-        future.toggle ("laWidthOn", "WIDTH ON", 390, 270, 120);
-        future.sw ("laLook", "LOOKAHEAD", { "0.2 ms", "1 ms", "2 ms", "4 ms", "8 ms" }, 224, 330, 460);
-        future.toggle ("laXfmr", "TRANSFORMER", 40, 280, 170);
-        future.toggle ("laBypass", "LIM BYPASS", 700, 280, 170);
+        // Future: faders, with the gain reduction tube in the middle.
+        future.add (&oxIn, 140, 14, 34, 330); future.add (&oxGr, 488, 0, 140, 366); future.add (&oxOut, 868, 14, 34, 330);
+        future.fader ("oxIn", "INPUT", 36, 0, 100, 350);
+        future.fader ("oxAtt", "ATTACK", 196, 0, 92, 350);
+        future.fader ("oxRel", "RELEASE", 290, 0, 92, 350);
+        future.fader ("oxKnee", "SOFT KNEE", 384, 0, 92, 350);
+        future.fader ("oxEnh", "ENHANCE", 640, 0, 104, 350);
+        future.fader ("oxOut", "OUTPUT TRIM", 752, 0, 104, 350);
+        future.toggle ("oxAuto", "AUTO GAIN", 214, 362, 230);
 
         extras.title ("CRUSH SAFETY", 0, 34, 150);
         extras.knob ("ceiling", "CEILING", 160, 0, 110, 96);
@@ -1651,7 +1810,7 @@ struct LimPage : Component
             slL.set (gr, level, src); slR.set (gr, level, src);
             slOpto.set (p.live.opto); slFet.set (p.live.fet + jmax (0.0f, gr - p.live.opto - p.live.fet));
         }
-        if (future.isVisible()) { laIn.set (in); laOut.set (out); laGr.set (gr); }
+        if (future.isVisible()) { oxIn.set (in); oxOut.set (out); oxGr.set (gr); }
     }
     void paint (Graphics& g) override { paintPanel (g, *this); }
     void resized() override
@@ -1677,7 +1836,8 @@ struct LimPage : Component
     LedBar bmIn { "IN", -22, 0, 42, false }, bmOut { "OUT", -22, 0, 42, false }, bmGr { "GR", 0, 12.5f, 42, true };
     VuMeter slL, slR;
     LedBar slOpto { "OPTO", 0, 16, 16, true }, slFet { "FET", 0, 16, 16, true };
-    LedBar laIn { "IN", -22, 0, 42, false }, laOut { "OUT", -22, 0, 42, false }, laGr { "GR", 0, 12.5f, 42, true };
+    LedBar oxIn { "IN", -36, 0, 36, false, true }, oxOut { "OUT", -36, 0, 36, false, true };
+    GrTube oxGr;
     Label peak;
     Faceplate full, slam, future, extras;
     float held = 0;
@@ -1694,15 +1854,15 @@ struct Preset { const char* folder; const char* name; const char* settings; };
 static const Preset kPresets[] = {
     { "", "Default", "" },
     { "Rock", "Classic Rock Console",
-      "compModel=0 muThresh=5.2 muAttack=4 muRecovery=2 drive=10 b0=28/0/0.7/3 b1=90/1/0.9 b2=350/-1/1 b3=3000/0.8/0.8 b4=12000/1/0.7/2 buffsOn=1 satStyle=1 sat=22 satColor=40 satHp=80 warmth=20 air=15 spark=15 dream=20 smooth=15 focus=50 limModel=1 slIn=2 slElop=23 slFet=9 slRel=6 slDrive=15" },
+      "compModel=0 muThresh=5.2 muAttack=4 muRecovery=2 drive=10 b0=28/0/0.7/3 b1=90/1/0.9 b2=350/-1/1 b3=3000/0.8/0.8 b4=12000/1/0.7/2 buffsOn=1 satStyle=1 sat=22 satColor=40 satHp=80 warmth=20 air=9 spark=15 dream=20 smooth=15 focus=50 limModel=1 slIn=2 slElop=23 slFet=9 slRel=6 slDrive=15" },
     { "Rock", "Modern Rock Wall",
-      "compModel=1 irThresh=16 irAttack=3 irRelease=2 irSc=2 irTone=2 b0=30/0/0.7/3 b1=70/1.2/1 b2=400/-1.5/1.1 b3=2800/1/0.9 b4=10000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=22 satColor=55 satHp=100 air=20 spark=35 dream=30 smooth=20 focus=50 limModel=0 bmIn=5 bmRelease=80" },
+      "compModel=1 irThresh=16 irAttack=3 irRelease=2 irSc=2 irTone=2 b0=30/0/0.7/3 b1=70/1.2/1 b2=400/-1.5/1.1 b3=2800/1/0.9 b4=10000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=22 satColor=55 satHp=100 air=12 spark=35 dream=30 smooth=20 focus=50 limModel=0 bmIn=5 bmRelease=80" },
     { "Rock", "CLA Style Radio Rock",
-      "compModel=1 irThresh=19 irAttack=2 irRelease=1 irSc=2 pump=60 b0=32/0/0.7/3 b1=100/1.5/0.9 b2=500/-1.2/1 b3=4000/1.5/0.8 b4=14000/2/0.7/2 buffsOn=1 satStyle=1 sat=26 satColor=60 satHp=110 air=30 spark=30 dream=25 smooth=20 focus=50 limModel=0 bmIn=6 bmRelease=60" },
+      "compModel=1 irThresh=19 irAttack=2 irRelease=1 irSc=2 pump=60 b0=32/0/0.7/3 b1=100/1.5/0.9 b2=500/-1.2/1 b3=4000/1.5/0.8 b4=14000/2/0.7/2 buffsOn=1 satStyle=1 sat=26 satColor=60 satHp=110 air=18 spark=30 dream=25 smooth=20 focus=50 limModel=0 bmIn=6 bmRelease=60" },
     { "Rock", "Andy Wallace Style Big Room",
-      "compModel=0 muThresh=5 muAttack=3 muRecovery=2 b0=30/0/0.7/3 b1=60/1/1 b2=250/-0.8/1 b3=1800/0.8/0.9 b4=8000/1/0.7/2 buffsOn=1 satStyle=1 sat=18 satColor=45 satHp=80 warmth=15 air=10 spark=20 dream=20 smooth=10 focus=50 limModel=0 bmIn=4 bmRelease=150" },
+      "compModel=0 muThresh=5 muAttack=3 muRecovery=2 b0=30/0/0.7/3 b1=60/1/1 b2=250/-0.8/1 b3=1800/0.8/0.9 b4=8000/1/0.7/2 buffsOn=1 satStyle=1 sat=18 satColor=45 satHp=80 warmth=15 air=6 spark=20 dream=20 smooth=10 focus=50 limModel=0 bmIn=4 bmRelease=150" },
     { "Rock", "Dan Lancaster Style Arena",
-      "compModel=2 alThresh=-17 alRatio=2 alAttack=30 alRelease=120 alScFreq=110 width=108 pump=55 b0=28/0/0.8/3 b1=55/1.2/1 b2=300/-1.5/1.1 b3=3200/1/1 b4=11000/1.8/0.7/2 buffsOn=1 satStyle=0 sat=20 satColor=58 satHp=120 air=25 spark=45 dream=35 smooth=25 focus=50 limModel=2 laIn=6 laRel=3 laTrans=20" },
+      "compModel=2 alThresh=-17 alRatio=2 alAttack=30 alRelease=120 alScFreq=110 width=108 pump=55 b0=28/0/0.8/3 b1=55/1.2/1 b2=300/-1.5/1.1 b3=3200/1/1 b4=11000/1.8/0.7/2 buffsOn=1 satStyle=0 sat=20 satColor=58 satHp=120 air=15 spark=45 dream=35 smooth=25 focus=50 limModel=2 oxIn=6 oxAtt=0.4 oxRel=110 oxKnee=3 oxEnh=25" },
     { "Rock", "Garage and Fuzz",
       "compModel=0 muThresh=5 muAttack=6 muRecovery=3 b0=40/0/0.7/3 b1=120/1/1 b2=700/-0.8/1 b3=5000/-0.6/1 buffsOn=1 satStyle=2 sat=34 satColor=42 satHp=90 warmth=20 dream=20 smooth=25 focus=35 limModel=1 slIn=1 slElop=23 slFet=9 slRel=5 slDrive=30" },
     { "Metal", "Braunstein Style Holy Weight",
@@ -1710,71 +1870,71 @@ static const Preset kPresets[] = {
     { "Metal", "Putney Style Heavy Glue",
       "compModel=1 irThresh=18 irAttack=3 irRelease=1 irSc=2 mix=100 b0=30/0/0.7/3 b1=80/1.5/1 b2=320/-1.8/1.2 b3=1600/0.8/0.9 b4=9000/1/0.7/2 buffsOn=1 satStyle=1 sat=24 satColor=48 satHp=110 warmth=10 spark=25 dream=40 smooth=30 focus=50 limModel=0 bmIn=6 bmRelease=55" },
     { "Metal", "Bogren Style Scandinavian",
-      "compModel=0 muThresh=5 muAttack=3 muRecovery=2 width=106 b0=28/0/0.7/3 b1=65/1/1 b2=280/-1.2/1.1 b3=2200/0.6/0.9 b4=4500/-0.8/2 b5=12000/1.5/0.7/2 buffsOn=1 satStyle=1 sat=14 satColor=52 satHp=110 air=20 spark=20 dream=35 smooth=30 focus=60 limModel=2 laIn=5 laRel=4 laTrans=10" },
+      "compModel=0 muThresh=5 muAttack=3 muRecovery=2 width=106 b0=28/0/0.7/3 b1=65/1/1 b2=280/-1.2/1.1 b3=2200/0.6/0.9 b4=4500/-0.8/2 b5=12000/1.5/0.7/2 buffsOn=1 satStyle=1 sat=14 satColor=52 satHp=110 air=12 spark=20 dream=35 smooth=30 focus=60 limModel=2 oxIn=5 oxAtt=0.24 oxRel=180 oxKnee=3 oxEnh=20" },
     { "Metal", "Odeholm Style Thall Crush",
       "compModel=2 alThresh=-19 alRatio=3 alAttack=10 alRelease=60 alScFreq=140 alClipOn=1 alClip=-3 alAutoR=1 pump=62 b0=32/0/0.8/3 b1=50/1.5/1.2 b2=240/-2.2/1.3 b3=900/-1/1 b4=2500/1.2/1 b5=5500/-1/2.5 buffsOn=1 satStyle=0 sat=24 satColor=62 satHp=160 spark=30 dream=55 smooth=45 focus=70 limModel=0 bmIn=6 bmRelease=30 bmClip=1" },
     { "Metal", "Nolly Style Tight Djent",
-      "compModel=2 alThresh=-16 alRatio=2 alAttack=30 alRelease=120 alScFreq=120 alAutoR=1 b0=32/0/0.8/3 b1=60/1/1.2 b2=250/-2/1.3 b3=800/-0.8/1 b4=2200/1/1 b5=4500/-1/2.5 b6=12000/1.5/0.7/2 buffsOn=1 satStyle=0 sat=16 satColor=60 satHp=150 air=15 spark=25 dream=45 smooth=35 focus=60 limModel=2 laIn=6 laRel=2 laTrans=25" },
+      "compModel=2 alThresh=-16 alRatio=2 alAttack=30 alRelease=120 alScFreq=120 alAutoR=1 b0=32/0/0.8/3 b1=60/1/1.2 b2=250/-2/1.3 b3=800/-0.8/1 b4=2200/1/1 b5=4500/-1/2.5 b6=12000/1.5/0.7/2 buffsOn=1 satStyle=0 sat=16 satColor=60 satHp=150 air=9 spark=25 dream=45 smooth=35 focus=60 limModel=2 oxIn=6 oxAtt=0.48 oxRel=70 oxKnee=3 oxEnh=25" },
     { "Metal", "Thrash Attack",
       "compModel=2 alThresh=-15 alRatio=2.5 alAttack=20 alRelease=90 alScFreq=100 b0=35/0/0.7/3 b1=100/1/1 b2=450/-1/1 b3=3200/1/0.9 b4=6500/-0.8/2 buffsOn=1 satStyle=0 sat=22 satColor=62 satHp=130 dream=35 smooth=30 focus=50 limModel=0 bmIn=6 bmRelease=50" },
     { "Metal", "Death and Black",
-      "compModel=1 irThresh=14 irAttack=3 irRelease=1 irSc=2 b0=30/0/0.7/3 b1=75/1/1 b2=300/-1.5/1.1 b3=3500/-1/1.5 b4=9000/-0.5/1 buffsOn=1 satStyle=2 sat=14 satColor=42 satHp=100 warmth=20 dream=45 smooth=45 focus=55 limModel=2 laIn=4 laRel=3 laTrans=0" },
+      "compModel=1 irThresh=14 irAttack=3 irRelease=1 irSc=2 b0=30/0/0.7/3 b1=75/1/1 b2=300/-1.5/1.1 b3=3500/-1/1.5 b4=9000/-0.5/1 buffsOn=1 satStyle=2 sat=14 satColor=42 satHp=100 warmth=20 dream=45 smooth=45 focus=55 limModel=2 oxIn=4 oxAtt=0.08 oxRel=110 oxKnee=5 oxEnh=20" },
     { "Metal", "Classic Heavy Metal",
       "compModel=1 irThresh=17 irAttack=3 irRelease=2 irSc=2 b0=28/0/0.7/3 b1=80/1.5/1 b2=320/-1.5/1.2 b3=1500/0.6/0.9 b4=4200/-0.8/2 b5=11000/1.2/0.7/2 buffsOn=1 satStyle=1 sat=20 satColor=50 satHp=120 spark=15 dream=35 smooth=25 focus=50 limModel=0 bmIn=6 bmRelease=70" },
     { "Metal", "Doom and Sludge",
       "compModel=0 muThresh=5.2 muAttack=4 muRecovery=2 b0=26/0/0.7/3 b1=55/1.2/0.9 b2=400/-1.2/1 b3=3000/0.8/0.8 buffsOn=1 satStyle=2 sat=30 satColor=32 satHp=60 warmth=30 dream=30 smooth=20 focus=30 limModel=1 slIn=0 slElop=23 slFet=9 slRel=6 slDrive=30" },
     { "Hardcore and Punk", "Prenc Style Loud Core",
-      "compModel=2 alThresh=-14 alRatio=2 alAttack=30 alRelease=80 alScFreq=120 alClipOn=1 alClip=-3 b0=30/0/0.8/3 b1=60/1/1.1 b2=300/-1.5/1.2 b3=10000/1/0.7/2 buffsOn=1 satStyle=0 sat=14 satColor=55 satHp=140 dream=35 smooth=30 focus=60 limModel=2 laIn=6 laRel=1 laTrans=30 laLook=0" },
+      "compModel=2 alThresh=-14 alRatio=2 alAttack=30 alRelease=80 alScFreq=120 alClipOn=1 alClip=-3 b0=30/0/0.8/3 b1=60/1/1.1 b2=300/-1.5/1.2 b3=10000/1/0.7/2 buffsOn=1 satStyle=0 sat=14 satColor=55 satHp=140 dream=35 smooth=30 focus=60 limModel=2 oxIn=6 oxAtt=0.56 oxRel=45 oxKnee=3 oxEnh=40" },
     { "Hardcore and Punk", "Metalcore Impact",
-      "compModel=2 alThresh=-17 alRatio=2 alAttack=30 alRelease=100 alScFreq=110 alAutoR=1 b0=30/0/0.8/3 b1=55/1.5/1.1 b2=280/-1.8/1.2 b3=2500/0.8/1 b4=10000/1.5/0.7/2 buffsOn=1 satStyle=0 sat=20 satColor=58 satHp=130 air=20 spark=35 dream=40 smooth=30 focus=50 limModel=2 laIn=6 laRel=2 laTrans=30" },
+      "compModel=2 alThresh=-17 alRatio=2 alAttack=30 alRelease=100 alScFreq=110 alAutoR=1 b0=30/0/0.8/3 b1=55/1.5/1.1 b2=280/-1.8/1.2 b3=2500/0.8/1 b4=10000/1.5/0.7/2 buffsOn=1 satStyle=0 sat=20 satColor=58 satHp=130 air=12 spark=35 dream=40 smooth=30 focus=50 limModel=2 oxIn=6 oxAtt=0.56 oxRel=70 oxKnee=3 oxEnh=35" },
     { "Hardcore and Punk", "Beatdown Hardcore",
       "compModel=1 irThresh=18 irAttack=1 irRelease=0 irSc=2 irBias=1 pump=68 b0=35/0/0.7/3 b1=90/1.5/1 b2=400/-1/1 b3=1800/1/1 b4=5000/-0.6/2 buffsOn=1 satStyle=1 sat=32 satColor=45 satHp=90 dream=35 smooth=25 focus=50 limModel=1 slIn=2 slElop=22 slFet=8.5 slRel=4 slDrive=30" },
     { "Hardcore and Punk", "Post Hardcore Air",
-      "compModel=0 muThresh=4.8 muAttack=4 muRecovery=3 b0=28/0/0.7/3 b1=80/1/1 b2=350/-1.2/1.1 b3=2800/0.6/0.9 b4=11000/1.5/0.7/2 buffsOn=1 satStyle=2 sat=18 satColor=55 satHp=100 air=25 spark=25 dream=30 smooth=25 focus=50 limModel=0 bmIn=5 bmRelease=90" },
+      "compModel=0 muThresh=4.8 muAttack=4 muRecovery=3 b0=28/0/0.7/3 b1=80/1/1 b2=350/-1.2/1.1 b3=2800/0.6/0.9 b4=11000/1.5/0.7/2 buffsOn=1 satStyle=2 sat=18 satColor=55 satHp=100 air=15 spark=25 dream=30 smooth=25 focus=50 limModel=0 bmIn=5 bmRelease=90" },
     { "Hardcore and Punk", "Punk Raw",
       "compModel=1 irThresh=18 irAttack=1 irRelease=0 irSc=2 b0=40/0/0.7/3 b1=110/1/1 b2=500/-1/1 b3=2500/1.2/0.9 buffsOn=1 satStyle=0 sat=30 satColor=58 satHp=110 dream=25 smooth=20 focus=50 limModel=1 slIn=1 slElop=22 slFet=9 slRel=4 slDrive=25" },
     { "Hardcore and Punk", "Pop Punk Shine",
-      "compModel=1 irThresh=17 irAttack=2 irRelease=1 irSc=2 b0=34/0/0.7/3 b1=90/1/1 b2=450/-1.2/1 b3=3500/1/0.9 b4=13000/2/0.7/2 buffsOn=1 satStyle=0 sat=18 satColor=62 satHp=120 air=35 spark=40 dream=30 smooth=25 focus=50 limModel=0 bmIn=6 bmRelease=60" },
+      "compModel=1 irThresh=17 irAttack=2 irRelease=1 irSc=2 b0=34/0/0.7/3 b1=90/1/1 b2=450/-1.2/1 b3=3500/1/0.9 b4=13000/2/0.7/2 buffsOn=1 satStyle=0 sat=18 satColor=62 satHp=120 air=21 spark=40 dream=30 smooth=25 focus=50 limModel=0 bmIn=6 bmRelease=60" },
     { "Electronic", "Nihil Young Style Melodic Techno",
-      "compModel=1 irThresh=15 irAttack=3 irRelease=1 irSc=2 b0=25/0/0.7/3 b1=48/1/1.2 b2=250/-1/1.2 b3=12000/1/0.7/2 buffsOn=1 satStyle=1 sat=20 satColor=40 satHp=70 warmth=20 dream=30 smooth=30 focus=50 limModel=2 laIn=6 laRel=4 laTrans=10" },
+      "compModel=1 irThresh=15 irAttack=3 irRelease=1 irSc=2 b0=25/0/0.7/3 b1=48/1/1.2 b2=250/-1/1.2 b3=12000/1/0.7/2 buffsOn=1 satStyle=1 sat=20 satColor=40 satHp=70 warmth=20 dream=30 smooth=30 focus=50 limModel=2 oxIn=6 oxAtt=0.24 oxRel=180 oxKnee=3 oxEnh=20" },
     { "Electronic", "Skrillex Style Slam Bass",
-      "compModel=2 alThresh=-15 alRatio=2 alAttack=15 alRelease=70 alScFreq=160 alClipOn=1 alClip=-3 pump=65 b0=26/0/0.8/3 b1=45/1.5/1.2 b2=300/-1.8/1.2 b3=3500/-0.8/1.5 b4=12000/2/0.7/2 buffsOn=1 satStyle=0 sat=22 satColor=58 satHp=180 air=20 spark=45 dream=55 smooth=40 focus=65 limModel=0 bmIn=6 bmRelease=30 bmClip=1" },
+      "compModel=2 alThresh=-15 alRatio=2 alAttack=15 alRelease=70 alScFreq=160 alClipOn=1 alClip=-3 pump=65 b0=26/0/0.8/3 b1=45/1.5/1.2 b2=300/-1.8/1.2 b3=3500/-0.8/1.5 b4=12000/2/0.7/2 buffsOn=1 satStyle=0 sat=22 satColor=58 satHp=180 air=12 spark=45 dream=55 smooth=40 focus=65 limModel=0 bmIn=6 bmRelease=30 bmClip=1" },
     { "Electronic", "Noisia Style Surgical Neuro",
-      "compModel=2 alThresh=-14 alRatio=2 alAttack=10 alRelease=60 alScFreq=200 b0=24/0/0.8/3 b1=55/0.8/1.3 b2=220/-1.2/1.6 b3=2800/-1/2.5 b4=7000/-0.6/2 b5=15000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=12 satColor=55 satHp=200 dream=50 smooth=50 focus=85 limModel=2 laIn=6 laRel=1 laTrans=35" },
+      "compModel=2 alThresh=-14 alRatio=2 alAttack=10 alRelease=60 alScFreq=200 b0=24/0/0.8/3 b1=55/0.8/1.3 b2=220/-1.2/1.6 b3=2800/-1/2.5 b4=7000/-0.6/2 b5=15000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=12 satColor=55 satHp=200 dream=50 smooth=50 focus=85 limModel=2 oxIn=6 oxAtt=0.64 oxRel=45 oxKnee=3 oxEnh=20" },
     { "Electronic", "Fred Style Warm Club",
       "compModel=0 muThresh=5 muAttack=5 muRecovery=3 pump=66 b0=28/0/0.7/3 b1=70/1.2/0.9 b2=600/-0.8/0.9 b3=9000/-0.6/0.8/2 buffsOn=1 satStyle=2 sat=28 satColor=36 satHp=60 warmth=35 dream=20 smooth=20 focus=30 limModel=1 slIn=1 slElop=23 slFet=9 slRel=6 slDrive=25" },
     { "Electronic", "House Pump",
-      "compModel=2 alThresh=-19 alRatio=3 alAttack=30 alRelease=220 alScFreq=30 alAutoR=0 width=112 pump=75 b0=25/0/0.7/3 b1=50/1.5/1 b2=300/-1/1 b3=12000/1.5/0.7/2 buffsOn=1 satStyle=1 sat=16 satColor=50 satHp=60 warmth=15 air=30 dream=25 smooth=15 focus=50 limModel=2 laIn=6 laRel=4 laTrans=0 laWidthOn=1 laWidth=2" },
+      "compModel=2 alThresh=-19 alRatio=3 alAttack=30 alRelease=220 alScFreq=30 alAutoR=0 width=112 pump=70 b0=25/0/0.7/3 b1=50/1.5/1 b2=300/-1/1 b3=12000/1.5/0.7/2 buffsOn=1 satStyle=1 sat=16 satColor=50 satHp=60 warmth=15 air=18 dream=25 smooth=15 focus=50 limModel=2 oxIn=6 oxAtt=0.08 oxRel=180 oxKnee=5 oxEnh=25" },
     { "Electronic", "Peak Time Techno",
       "compModel=1 irThresh=18 irAttack=3 irRelease=0 irSc=2 b0=25/0/0.7/3 b1=48/1.5/1.2 b2=250/-1.5/1.2 b3=8000/0.8/0.8/2 buffsOn=1 satStyle=0 sat=28 satColor=45 satHp=90 spark=20 dream=35 smooth=20 focus=50 limModel=1 slIn=2 slElop=23 slFet=9 slRel=4 slDrive=20" },
     { "Electronic", "Drum and Bass Loud",
-      "compModel=2 alThresh=-15 alRatio=2 alAttack=15 alRelease=70 alScFreq=140 b0=28/0/0.8/3 b1=55/1/1 b2=200/-1.5/1.2 b3=10000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=16 satColor=60 satHp=150 air=20 spark=30 dream=45 smooth=25 focus=50 limModel=2 laIn=6 laRel=1 laTrans=40" },
+      "compModel=2 alThresh=-15 alRatio=2 alAttack=15 alRelease=70 alScFreq=140 b0=28/0/0.8/3 b1=55/1/1 b2=200/-1.5/1.2 b3=10000/1.2/0.7/2 buffsOn=1 satStyle=0 sat=16 satColor=60 satHp=150 air=12 spark=30 dream=45 smooth=25 focus=50 limModel=2 oxIn=6 oxAtt=0.72 oxRel=45 oxKnee=3 oxEnh=26" },
     { "Electronic", "Dubstep Weapon",
       "compModel=2 alThresh=-14 alRatio=2 alAttack=25 alRelease=90 alScFreq=180 alClipOn=1 alClip=-2 b0=25/0/0.8/3 b1=42/1/1.2 b2=350/-1.5/1.2 b3=3000/-0.8/1.5 b4=11000/1.5/0.7/2 buffsOn=1 satStyle=0 sat=18 satColor=55 satHp=180 spark=20 dream=50 smooth=40 focus=60 limModel=0 bmIn=6 bmRelease=40 bmClip=1" },
     { "Hip Hop and Trap", "Mike Dean Style Analog Heat",
-      "compModel=0 muThresh=5.2 muAttack=4 muRecovery=2 drive=30 b0=24/0/0.7/3 b1=45/1.2/1 b2=350/-1/1 b3=12000/1.2/0.7/2 buffsOn=1 satStyle=2 sat=32 satColor=40 satHp=60 warmth=30 air=15 spark=30 dream=25 smooth=20 focus=40 limModel=1 slIn=1 slElop=23 slFet=9 slRel=6 slDrive=30" },
+      "compModel=0 muThresh=5.2 muAttack=4 muRecovery=2 drive=30 b0=24/0/0.7/3 b1=45/1.2/1 b2=350/-1/1 b3=12000/1.2/0.7/2 buffsOn=1 satStyle=2 sat=32 satColor=40 satHp=60 warmth=30 air=9 spark=30 dream=25 smooth=20 focus=40 limModel=1 slIn=1 slElop=23 slFet=9 slRel=6 slDrive=30" },
     { "Hip Hop and Trap", "Metro Style Dark Trap",
       "compModel=2 alThresh=-15 alRatio=2 alAttack=40 alRelease=120 alScFreq=160 alClipOn=1 alClip=-2 b0=24/0/0.7/3 b1=42/1.5/1.1 b2=300/-1.2/1.1 b3=7000/-0.8/1 b4=14000/0.8/0.7/2 buffsOn=1 satStyle=1 sat=18 satColor=42 satHp=120 dream=40 smooth=30 focus=45 limModel=0 bmIn=6 bmRelease=70 bmClip=1" },
     { "Hip Hop and Trap", "808 Forward",
-      "compModel=2 alThresh=-13 alRatio=1.6 alAttack=60 alRelease=160 alScFreq=200 b0=22/0/0.7/3 b1=40/2/1 b2=220/-1.5/1.2 b3=10000/1/0.7/2 buffsOn=1 satStyle=1 sat=20 satColor=35 satHp=20 warmth=35 dream=20 smooth=20 focus=50 limModel=2 laIn=5 laRel=5 laTrans=0" },
+      "compModel=2 alThresh=-13 alRatio=1.6 alAttack=60 alRelease=160 alScFreq=200 b0=22/0/0.7/3 b1=40/2/1 b2=220/-1.5/1.2 b3=10000/1/0.7/2 buffsOn=1 satStyle=1 sat=20 satColor=35 satHp=20 warmth=35 dream=20 smooth=20 focus=50 limModel=2 oxIn=5 oxAtt=0.08 oxRel=300 oxKnee=5 oxEnh=15" },
     { "Hip Hop and Trap", "Boom Bap Tape",
       "compModel=1 irThresh=17 irAttack=4 irRelease=1 irSc=2 irTone=0 b0=30/0/0.7/3 b1=80/1.5/0.9 b2=500/-0.8/1 b3=8000/-0.8/0.8/2 buffsOn=1 satStyle=2 sat=36 satColor=34 satHp=50 warmth=30 dream=15 smooth=20 focus=30 limModel=1 slIn=0 slElop=24 slFet=9.5 slRel=5 slDrive=30" },
     { "Pop and Indie", "Serban Style Chart Pop",
-      "compModel=2 alThresh=-16 alRatio=1.8 alAttack=30 alRelease=100 alScFreq=100 b0=28/0/0.7/3 b1=90/0.8/1 b2=300/-1/1.1 b3=3000/0.6/0.9 b4=12000/2/0.7/2 buffsOn=1 satStyle=1 sat=12 satColor=58 satHp=120 air=40 spark=45 dream=35 smooth=30 focus=55 limModel=0 bmIn=5 bmRelease=100" },
+      "compModel=2 alThresh=-16 alRatio=1.8 alAttack=30 alRelease=100 alScFreq=100 b0=28/0/0.7/3 b1=90/0.8/1 b2=300/-1/1.1 b3=3000/0.6/0.9 b4=12000/2/0.7/2 buffsOn=1 satStyle=1 sat=12 satColor=58 satHp=120 air=24 spark=45 dream=35 smooth=30 focus=55 limModel=0 bmIn=5 bmRelease=100" },
     { "Pop and Indie", "Antonoff Style Warm Retro",
       "compModel=0 muThresh=5.4 muAttack=4 muRecovery=2 b0=35/0/0.7/3 b1=150/0.8/0.9 b2=2500/-0.6/0.9 b3=9000/-0.5/0.7/2 buffsOn=1 satStyle=2 sat=28 satColor=36 satHp=70 warmth=20 dream=20 smooth=20 focus=30 limModel=1 slIn=0 slElop=23 slFet=9 slRel=7 slDrive=25" },
     { "Pop and Indie", "Hyperpop Overdrive",
-      "compModel=2 alThresh=-18 alRatio=3 alAttack=5 alRelease=60 alScFreq=150 alClipOn=1 alClip=-4 pump=70 b0=30/0/0.8/3 b1=60/1.5/1 b2=400/-1.5/1 b3=4000/1/0.9 b4=14000/2.5/0.7/2 buffsOn=1 satStyle=0 sat=40 satColor=70 satHp=150 air=35 spark=60 dream=50 smooth=35 focus=60 limModel=0 bmIn=6 bmRelease=25 bmClip=1" },
+      "compModel=2 alThresh=-18 alRatio=3 alAttack=5 alRelease=60 alScFreq=150 alClipOn=1 alClip=-4 pump=66 b0=30/0/0.8/3 b1=60/1.5/1 b2=400/-1.5/1 b3=4000/1/0.9 b4=14000/2.5/0.7/2 buffsOn=1 satStyle=0 sat=40 satColor=70 satHp=150 air=21 spark=60 dream=50 smooth=35 focus=60 limModel=0 bmIn=6 bmRelease=25 bmClip=1" },
     { "Pop and Indie", "Alt and Indie Open",
-      "compModel=0 muThresh=5.5 muAttack=3 muRecovery=2 b0=25/0/0.7/3 b1=250/-1/0.9 b2=5000/0.8/0.8 buffsOn=1 satStyle=2 sat=20 satColor=45 satHp=60 warmth=30 air=20 dream=15 smooth=15 focus=50 limModel=2 laIn=4 laRel=4 laTrans=0" },
+      "compModel=0 muThresh=5.5 muAttack=3 muRecovery=2 b0=25/0/0.7/3 b1=250/-1/0.9 b2=5000/0.8/0.8 buffsOn=1 satStyle=2 sat=20 satColor=45 satHp=60 warmth=30 air=12 dream=15 smooth=15 focus=50 limModel=2 oxIn=4 oxAtt=0.08 oxRel=180 oxKnee=5 oxEnh=10" },
     { "Tools", "Sparkle Polish Only",
       "compOn=0 buffsOn=1 sat=0 spark=65 limModel=0 bmIn=3 bmRelease=120" },
     { "Tools", "Gentle Glue",
       "compModel=0 muThresh=5.2 muAttack=3 muRecovery=2 pump=45 dream=15 smooth=10 focus=50 limModel=0 bmIn=2 bmRelease=150" },
     { "Tools", "Heavy Smooth Pump",
-      "compModel=1 irThresh=22 irAttack=2 irRelease=2 irSc=2 pump=78 dream=20 smooth=15 focus=50 limModel=0 bmIn=4 bmRelease=120" },
+      "compModel=1 irThresh=22 irAttack=2 irRelease=2 irSc=2 pump=72 dream=20 smooth=15 focus=50 limModel=0 bmIn=4 bmRelease=120" },
     { "Tools", "Flat and Loud",
-      "compModel=2 alThresh=-12 alRatio=1.6 alAttack=30 alRelease=100 alScFreq=100 pump=25 dream=30 smooth=25 focus=50 limModel=2 laIn=8 laRel=3 laTrans=20" },
+      "compModel=2 alThresh=-12 alRatio=1.6 alAttack=30 alRelease=100 alScFreq=100 pump=25 dream=30 smooth=25 focus=50 limModel=2 oxIn=8 oxAtt=0.4 oxRel=110 oxKnee=3 oxEnh=35" },
     { "Tools", "Parallel Smash",
       "compModel=1 irThresh=30 irAttack=0 irRelease=0 irSc=2 mix=40 irOut=9 dream=20 smooth=20 focus=50 limModel=0 bmIn=4 bmRelease=80" },
     { "Tools", "Harshness Tamer",
@@ -2015,7 +2175,7 @@ public:
                 }
             }
             g.setOpacity (1.0f);
-            g.drawImage (skin.logo, { 432, 2, 236, 236 * (float) skin.logo.getHeight() / (float) skin.logo.getWidth() }, RectanglePlacement::stretchToFit);
+            g.drawImage (skin.logo, { 550.0f - kLogoWide / 2, 2, kLogoWide, kLogoWide * (float) skin.logo.getHeight() / (float) skin.logo.getWidth() }, RectanglePlacement::stretchToFit);
         }
         drawDreamcatcher (g);
     }
@@ -2083,7 +2243,7 @@ public:
         skin.scale = scale;
         if (logo.isNull()) logo = ImageFileFormat::loadFrom (BinaryData::logo_png, BinaryData::logo_pngSize);
         {   // shrink in halves first: one big jump leaves jagged edges
-            const int want = jmax (1, roundToInt (236.0f * scale));
+            const int want = jmax (1, roundToInt (kLogoWide * scale));
             Image small = logo;
             while (small.getWidth() >= want * 2)
                 small = small.rescaled (small.getWidth() / 2, small.getHeight() / 2, Graphics::highResamplingQuality);
@@ -2100,6 +2260,16 @@ public:
             g.setGradientFill (ColourGradient (Colours::black.withAlpha (dark ? 0.20f : 0.0f), 0, 0,
                                                Colours::black.withAlpha (dark ? 0.40f : 0.20f), 0, H, false));
             g.fillAll();
+            // a pool of shadow with a rim of colour behind the logo, so it stands out from the city in both modes
+            g.addTransform (AffineTransform::scale (1.0f, 0.34f, 550.0f, 78.0f));
+            const Rectangle<float> pool (230.0f, -242.0f, 640.0f, 640.0f);
+            ColourGradient halo (t.glow.withAlpha (0.0f), 550, 78, t.glow.withAlpha (0.0f), 870, 78, true);
+            halo.addColour (0.45, t.glow.withAlpha (dark ? 0.20f : 0.10f));
+            halo.addColour (0.72, t.glow.withAlpha (dark ? 0.26f : 0.16f));
+            g.setGradientFill (halo); g.fillEllipse (pool);
+            ColourGradient shade (Colours::black.withAlpha (dark ? 0.82f : 0.80f), 550, 78, Colours::transparentBlack, 830, 78, true);
+            shade.addColour (0.55, Colours::black.withAlpha (dark ? 0.66f : 0.64f));
+            g.setGradientFill (shade); g.fillEllipse (pool);
         }
         for (int group = 0; group < kGroups; ++group)
             for (int variant = 0; variant < 2; ++variant)             // a strike changes to the other shape
@@ -2216,6 +2386,7 @@ public:
 
     BrotherProcessor& p;
     static constexpr int kGroups = 3;
+    static constexpr float kLogoWide = 430.0f;
     struct Skin { Image back, logo, plasma[kGroups][2][3]; float scale = 0; };
     Skin skins[2];
     Image logo;
