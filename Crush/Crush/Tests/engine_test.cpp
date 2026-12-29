@@ -48,6 +48,7 @@ int main() {
         p.comp.model = (CompModel) cm; p.comp.outDb = 12; p.comp.transformer = true; p.comp.tone = 1; p.comp.tiltDb = 4; p.comp.feedForward = hot != 0; p.comp.drive = 1; p.comp.attackMs = 0.1; p.comp.releaseMs = 20;
         p.lim.model = (LimModel) lm; p.lim.input = hot ? 24 : 6; p.lim.color = 1; p.lim.asym = 1; p.lim.releaseMs = hot ? 5 : 200; p.lim.output = hot ? 12 : 0;
         p.lim.optoDb = 8; p.lim.fetDb = 6; p.lim.fetAttackMs = 0.1; p.lim.enhance = 1.25; p.lim.kneeDb = hot ? 0 : 6; p.lim.autoGain = hot == 0; p.lim.attackMs = hot ? 0.05 : 1.0; p.lim.clip = kind % 2 == 0;
+        p.lim.thresholdDb = hot ? -18 : -5;
         p.lim.on = !(kind == 3 && hot == 0);
         p.lim.ceilingDb = hot ? -0.6 : -1.0;     // -0.6 is the highest the plugin allows
         for (int b = 0; b < kBands; ++b) p.bands[b] = { true, FilterType::Bell, 40.0 * std::pow(1.45, b), b % 3 == 0 ? 9.0 : -3.0, 3.0 };
@@ -162,6 +163,16 @@ int main() {
             if (worst > dbToGain(-1.0) + 1e-9) ++failures;
         }
     }
+    // THRESHOLD: a quiet tone is left alone at 0, and limited up at the ceiling once pulled down past it.
+    for (int lm : { 0, 2 })
+        for (double th : { 0.0, -6.0, -12.0 }) {
+            Engine e; e.prepare(48000); Params p; p.comp.on = false; p.lim.model = (LimModel) lm; p.lim.thresholdDb = th;
+            double m = 0, gr = 0;
+            for (int n = 0; n < 48000; ++n) { double l = 0.3 * std::sin(2 * kPi * 500 * n / 48000.0), r = l; e.process(l, r, p); if (n > 24000) { m = std::max(m, std::abs(l)); gr = std::max(gr, e.limiter.gainReductionDb()); } }
+            printf("limiter %d threshold %5.1f: peak %.2f dBFS, gain reduction %.1f dB\n", lm, th, gainToDb(m), gr);
+            if (th == 0 && gr > 0.05) ++failures;
+            if (th == -12 && (gr < 1.5 || gainToDb(m) > -1.0)) ++failures;
+        }
     // DREAMCATCHER: ducks loud lows and highs, leaves the midrange alone.
     for (double f : { 60.0, 1000.0, 9000.0 }) {
         Engine e; e.prepare(48000); Params p; p.comp.on = false; p.lim.on = false; p.dream = 0.7;

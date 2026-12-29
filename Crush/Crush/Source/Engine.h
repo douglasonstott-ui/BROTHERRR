@@ -585,7 +585,7 @@ private:
             db[(size_t) k] = fastDb(s + 1e-14);
             sum[(size_t) k + 1] = sum[(size_t) k] + db[(size_t) k];
         }
-        const double thresh = 10.0 - 4.0 * amount, depth = 0.45 + 0.4 * amount, limit = 10.0 * amount;
+        const double thresh = 8.0 - 5.0 * amount, depth = 0.75 + 0.85 * amount, limit = 18.0 * amount;
         if (focus != shapedFor) shape(focus);
         for (size_t k = 0; k <= (size_t) H; ++k) {
             const double env = (sum[(size_t) hiOf[k] + 1] - sum[(size_t) loOf[k]]) * invSpan[k];
@@ -677,7 +677,8 @@ struct LimParams {
     double kneeDb = 0;                       // Future: soft knee
     double enhance = 0;                      // Future: 0..1.25, loudness and density before the limiter
     bool autoGain = false;                   // Future: a slower second stage that rides sustained level
-};
+    double thresholdDb = 0;                  // Full and Future: 0 or below. Lower drives into the limiter,
+};                                           // which keeps the output at the ceiling
 
 // Look-ahead true-peak limiter. It always runs: switching the limiter section off
 // removes its drive and colour but keeps the clip protection.
@@ -714,7 +715,7 @@ public:
         stage = ride = top = 0; topFor = wait = 0;
         cHoldA = cHoldR = cAtk = cStage = {};
         rsum = look; rel = 1; opto = 0; lastInter = 0; n = 0; head = tail = 0; pos = 0; dpos = 0; meter = 0;
-        cOptoA = cOptoR = cRel = cFetA = cFetR = {}; gIn = gColor = gCeil = gOut = gMake = gEnh = {};
+        cOptoA = cOptoR = cRel = cFetA = cFetR = {}; gIn = gColor = gCeil = gOut = gMake = gEnh = gTh = {};
         for (auto& f : scF) f.reset();
         fet = 0; count = 0; softer = {};
     }
@@ -732,6 +733,10 @@ public:
         const double ceil = ceilGain(ceilingDb);
         const double target = ceil * 0.973;                  // 0.24 dB safety margin for true peak
         double a = l * in, b = r * in;
+        // THRESHOLD: pulling it down is the same as turning the signal up into the limiter.
+        const double lift = thGain(gTh(on && p.model != LimModel::Slam ? -p.thresholdDb : 0.0));
+        const bool future = on && p.model == LimModel::Future;
+        if (future) { a *= lift; b *= lift; }                 // ahead of everything, so ENHANCE feels it too
 
         if (on && p.model == LimModel::Slam) {
             // optical stage
@@ -809,10 +814,9 @@ public:
         }
         const double outGain = outDbGain(gOut(on ? p.output : 0.0));
         const double clipAt = clipDbGain(ceilingDb + 1.0);
-        // Future's output fader turns down after the limiter; the other two push into it.
-        const bool trim = on && p.model == LimModel::Future;
+        // Future's output fader turns down after the limiter (below); the other two push into it.
         for (auto& v : x) {
-            if (!trim) v *= outGain;
+            if (!future) v *= outGain * lift;                 // after COLOR, so the threshold doesn't change the tone
             if (on && p.clip && std::abs(v) > 0.7 * clipAt)
                 v = std::copysign(clipAt * (0.7 + 0.3 * std::tanh((std::abs(v) / clipAt - 0.7) / 0.3)), v);
         }
@@ -856,7 +860,7 @@ public:
 
         const int size = (int) delay[0].size();
         const int lag = maxLook - 1 + kDet;
-        const double after = trim ? std::min(1.0, outGain) : 1.0;
+        const double after = future ? std::min(1.0, outGain) : 1.0;   // Future's output fader turns down last
         std::array<double, 2> y;
         for (int ch = 0; ch < 2; ++ch) {
             delay[(size_t) ch][(size_t) dpos] = x[(size_t) ch];
@@ -891,7 +895,7 @@ private:
     std::array<Saturator, 2> sat;
     std::array<Soften, 2> softer;
     Coef cOptoA, cOptoR, cRel, cFetA, cFetR;
-    Glide gIn, gColor, gCeil, gOut, gMake, gEnh;
+    Glide gIn, gColor, gCeil, gOut, gMake, gEnh, gTh;
     std::array<Svf, 2> scF;
     SvfCoefs scC;
     double fet = 0;
@@ -904,7 +908,7 @@ private:
     double stage = 0, ride = 0, top = 0;
     int wait = 0, topFor = 0;
     Coef cHoldA, cHoldR, cAtk, cStage;
-    DbGain inGain, outDbGain, clipDbGain, ceilGain, kneeLo;
+    DbGain inGain, outDbGain, clipDbGain, ceilGain, kneeLo, thGain;
     std::vector<long long> dqI;
 };
 

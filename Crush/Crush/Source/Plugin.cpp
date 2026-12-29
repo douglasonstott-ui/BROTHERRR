@@ -10,8 +10,8 @@ using APVTS = AudioProcessorValueTreeState;
 
 static String bandId (int b, const char* what) { return "b" + String (b) + what; }
 
-namespace P { enum Id { dream, eqPos, buffsOn, satStyle, satMix, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, oxIn, oxAtt, oxRel, oxKnee, oxEnh, oxOut, oxAuto, irVu, tilt, smooth, focus, spark, pump, sparkMix, wumbo, count }; }
-static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "satMix", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "oxIn", "oxAtt", "oxRel", "oxKnee", "oxEnh", "oxOut", "oxAuto", "irVu", "tilt", "smooth", "focus", "spark", "pump", "sparkMix", "wumbo" };
+namespace P { enum Id { dream, eqPos, buffsOn, satStyle, satMix, sat, satColor, satHp, warmth, air, compOn, compModel, drive, mix, width, muIn, muThresh, muAttack, muRecovery, muOut, muMode, muHp, irIn, irOut, irThresh, irBias, irAttack, irRelease, irRect, irSc, irTone, alThresh, alAttack, alRelease, alRatio, alGain, alScFreq, alNvGain, alNvFreq, alClip, alFf, alAutoA, alAutoR, alXfmr, alClipOn, alNvOn, limOn, limModel, ceiling, bmIn, bmOut, bmRelease, bmColor, bmDrive, bmClip, slIn, slOut, slElop, slRatio, slSc, slFet, slAttack, slRel, slDrive, slVu, oxIn, oxAtt, oxRel, oxKnee, oxEnh, oxOut, oxAuto, irVu, tilt, smooth, focus, spark, pump, sparkMix, wumbo, bmTh, oxTh, count }; }
+static const char* const kIds[P::count] = { "dream", "eqPos", "buffsOn", "satStyle", "satMix", "sat", "satColor", "satHp", "warmth", "air", "compOn", "compModel", "drive", "mix", "width", "muIn", "muThresh", "muAttack", "muRecovery", "muOut", "muMode", "muHp", "irIn", "irOut", "irThresh", "irBias", "irAttack", "irRelease", "irRect", "irSc", "irTone", "alThresh", "alAttack", "alRelease", "alRatio", "alGain", "alScFreq", "alNvGain", "alNvFreq", "alClip", "alFf", "alAutoA", "alAutoR", "alXfmr", "alClipOn", "alNvOn", "limOn", "limModel", "ceiling", "bmIn", "bmOut", "bmRelease", "bmColor", "bmDrive", "bmClip", "slIn", "slOut", "slElop", "slRatio", "slSc", "slFet", "slAttack", "slRel", "slDrive", "slVu", "oxIn", "oxAtt", "oxRel", "oxKnee", "oxEnh", "oxOut", "oxAuto", "irVu", "tilt", "smooth", "focus", "spark", "pump", "sparkMix", "wumbo", "bmTh", "oxTh" };
 
 static APVTS::ParameterLayout makeLayout()
 {
@@ -81,6 +81,7 @@ static APVTS::ParameterLayout makeLayout()
     choice ("limModel", "Limiter Model", { "Full", "Slam", "Future" }, 0);
     num ("ceiling", "Ceiling", -6.0f, -0.6f, -1.0f, 0, 0.1f, "dB");
     num ("bmIn", "Full Input", 0.0f, 20.0f, 0.0f, 0, 0.1f, "dB");
+    num ("bmTh", "Full Threshold", -18.0f, 0.0f, -5.0f, 0, 0.1f, "dB");
     num ("bmOut", "Full Output", -10.0f, 12.0f, 0.0f, 0, 0.1f, "dB");
     num ("bmRelease", "Full Release", 5.0f, 1000.0f, 100.0f, 100, 1.0f, "ms");
     choice ("bmColor", "Full Color", { "OFF", "ODD A", "ODD B" }, 1);
@@ -106,7 +107,8 @@ static APVTS::ParameterLayout makeLayout()
                    .withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 2 : 0) + " ms"; })
                    .withValueFromStringFunction ([] (const String& text) { return text.getFloatValue(); })));
     };
-    num ("oxIn", "Future Input Gain", -18.0f, 18.0f, 4.0f, 0, 0.1f, "dB");
+    num ("oxIn", "Future Input Gain", -18.0f, 18.0f, 0.0f, 0, 0.1f, "dB");
+    num ("oxTh", "Future Threshold", -18.0f, 0.0f, -5.0f, 0, 0.1f, "dB");
     ms ("oxAtt", "Future Attack", 0.05f, 1.0f, 0.3f, 0.3f);
     ms ("oxRel", "Future Release", 0.05f, 1000.0f, 100.0f, 80.0f);
     num ("oxKnee", "Future Soft Knee", 0.0f, 10.0f, 3.0f, 0, 0.1f, "dB");
@@ -308,6 +310,7 @@ public:
             m.color = n (P::bmColor) == 0 ? 0.0 : v (P::bmDrive) / 100;
             m.asym = n (P::bmColor) == 2 ? 0.8 : 0.0;
             m.clip = on (P::bmClip);
+            m.thresholdDb = v (P::bmTh);
         }
         else if (m.model == brother::LimModel::Slam)
         {
@@ -327,6 +330,7 @@ public:
             m.attackMs = v (P::oxAtt); m.releaseMs = v (P::oxRel); m.kneeDb = v (P::oxKnee);
             m.enhance = v (P::oxEnh) / 100; m.autoGain = on (P::oxAuto);
             m.color = 0; m.asym = 0;
+            m.thresholdDb = v (P::oxTh);
         }
         return p;
     }
@@ -349,8 +353,13 @@ public:
     }
     void setStateInformation (const void* data, int size) override
     {
-        if (auto xml = getXmlFromBinary (data, size))
-            if (xml->hasTagName (state.state.getType())) state.replaceState (ValueTree::fromXml (*xml));
+        auto xml = getXmlFromBinary (data, size);
+        if (xml == nullptr || ! xml->hasTagName (state.state.getType())) return;
+        auto tree = ValueTree::fromXml (*xml);
+        for (auto* id : { "bmTh", "oxTh" })              // projects saved before THRESHOLD existed keep their level
+            if (! tree.getChildWithProperty ("id", id).isValid())
+                tree.appendChild (ValueTree ("PARAM", { { "id", id }, { "value", 0.0f } }), nullptr);
+        state.replaceState (tree);
     }
 
     APVTS state;
@@ -833,9 +842,88 @@ static void paintPanel (Graphics& g, Component& c)
 }
 
 // ============================================================== EQ tab
+// Lightning in a plasma globe: each bolt wanders, forks, crackles and now and then jumps somewhere else.
+struct Plasma
+{
+    static constexpr int kBolts = 7;
+    struct Bolt { float pos = 0.5f, drift = 0, bright = 0.7f, reach = 0.7f; double next = 0; int64 seed = 1; };
+
+    // amount is how deep the compression is, kick is how suddenly it just dug in.
+    void advance (double now, float amount, float kickNow)
+    {
+        const float dt = (float) jlimit (0.0, 0.05, now - last);
+        const bool hit = kickNow > 0.3f && kickNow > kick + 0.12f;          // a fresh pump restrikes several at once
+        kick = jmax (kickNow, kick * std::exp (-dt / 0.11f));
+        last = now;
+        for (auto& b : bolts)
+        {
+            if (hit && rng.nextFloat() < 0.65f) b.next = 0;
+            if (now >= b.next)                                   // strike: a new path to a new spot
+            {
+                b.pos = rng.nextFloat(); b.drift = (rng.nextFloat() - 0.5f) * 1.4f;
+                b.bright = 1.0f; b.seed = rng.nextInt64();
+                const float u = rng.nextFloat();
+                b.reach = rng.nextInt (6) == 0 ? 1.0f : 0.22f + 0.68f * u;       // mostly uneven, now and then all the way
+                const float wait = rng.nextFloat();
+                b.next = now + 0.05 + (0.85 - 0.6 * amount) * wait * wait;        // mostly quick, sometimes it lingers
+            }
+            b.pos += (b.drift + (rng.nextFloat() - 0.5f) * 3.0f) * dt;
+            if (b.pos < 0.0f || b.pos > 1.0f) { b.pos = jlimit (0.0f, 1.0f, b.pos); b.drift = -b.drift; }
+            b.bright += (0.55f + 0.2f * rng.nextFloat() - b.bright) * jmin (1.0f, dt * 9.0f);
+        }
+    }
+    // A jagged line made by repeatedly knocking midpoints sideways. The shape holds, the edges crackle.
+    static Path jagged (Point<float> a, Point<float> b, float rough, int64 seed, int64 crackle)
+    {
+        Random shape (seed), jitter (seed ^ (crackle * 7919));
+        std::array<float, 33> off {};
+        float size = rough;
+        for (int step = 16; step > 0; step /= 2, size *= 0.56f)
+            for (int i = step; i < 32; i += step * 2)
+                off[(size_t) i] = 0.5f * (off[(size_t) (i - step)] + off[(size_t) (i + step)])
+                                + size * ((shape.nextFloat() - 0.5f) * 1.6f + (jitter.nextFloat() - 0.5f) * 0.7f);
+        const auto d = b - a;
+        const float len = jmax (1.0f, d.getDistanceFromOrigin());
+        const Point<float> normal (-d.y / len, d.x / len);
+        Path path;
+        path.startNewSubPath (a);
+        for (int i = 1; i <= 32; ++i) path.lineTo (a + d * (i / 32.0f) + normal * off[(size_t) i]);
+        return path;
+    }
+    void draw (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount, float shimmer = 1.0f) const
+    {
+        const float presence = jmin (1.0f, amount * 3.5f) * shimmer;           // so it fades out, not blinks off
+        const auto crackle = (int64) (last * 30.0);
+        const int count = jlimit (2, kBolts, 2 + (int) (amount * 4.0f + kick * 3.0f));
+        for (int n = 0; n < count; ++n)
+        {
+            const auto& b = bolts[(size_t) n];
+            const float length = radius * jlimit (0.16f, 0.98f, b.reach * (0.45f + 0.6f * amount + 0.4f * kick));
+            const auto to = from.getPointOnCircumference (length, a0 + b.pos * (a1 - a0));
+            const float alpha = jmin (1.0f, b.bright * (0.5f + 0.55f * amount + 0.4f * kick)) * presence;
+            const auto main = jagged (from, to, (9.0f + 20.0f * amount + 10.0f * kick) * (0.5f + 0.6f * b.reach), b.seed, crackle);
+            drawFilament (g, t, main, (0.4f + 0.75f * amount + 0.55f * kick) * (0.6f + 0.6f * b.bright), alpha);
+            Random fork (b.seed + 11);
+            for (int f = 0; f < (b.bright > 0.72f ? 2 : 1); ++f)        // branches flare on a fresh strike
+            {
+                const auto start = main.getPointAlongPath (main.getLength() * (0.35f + 0.45f * fork.nextFloat()));
+                const float turn = a0 + b.pos * (a1 - a0) + (fork.nextFloat() - 0.5f) * 2.2f;
+                const auto end = start.getPointOnCircumference (length * (0.1f + 0.3f * fork.nextFloat()), turn);
+                drawFilament (g, t, jagged (start, end, 8.0f, b.seed + 31 + f, crackle), 0.45f + 0.35f * amount, alpha * 0.7f, true);
+            }
+            drawSpark (g, t, to, (3.0f + 8.0f * amount) * (0.6f + 0.6f * b.bright), alpha);
+        }
+        drawSpark (g, t, from.translated (0, -radius * 0.2f), 10.0f + 18.0f * amount, 0.5f * amount * presence);
+    }
+    std::array<Bolt, kBolts> bolts;
+    double last = 0;
+    float kick = 0;
+    Random rng;
+};
+
 struct Analyzer : Component
 {
-    Analyzer (BrotherProcessor& pr) : p (pr) { level.fill (-90.0f); setOpaque (true); }
+    Analyzer (BrotherProcessor& pr) : p (pr) { level.fill (-90.0f); crest.fill (-90.0f); setOpaque (true); }
 
     static constexpr float kMin = 20, kMax = 20000;
     float xFor (float f) const { return getWidth() * std::log (f / kMin) / std::log (kMax / kMin); }
@@ -891,8 +979,94 @@ struct Analyzer : Component
             moved = jmax (moved, std::abs (next - shown[i]) * 3.0f);
             shown[i] = next;
         }
+        lively = moved > 0.04f ? 1.5f : jmax (0.0f, lively - frameDt);
+        const bool tracing = trace();
         const auto now = controlsHash();
-        if (moved > 0.04f || now != seen) { seen = now; repaint(); }
+        if (moved > 0.04f || tracing || now != seen) { seen = now; repaint(); }
+    }
+    // GHOST LINE: where the mix has been peaking over the last second or so. It rests on top of the
+    // spectrum, gets knocked upward by each new peak, and sinks back gently.
+    bool trace()                                  // true while the line needs redrawing
+    {
+        constexpr int reach = 7, count = 720;
+        std::array<float, count> tallest {};
+        for (int i = 0; i < count; ++i)
+        {
+            float m = -90.0f;
+            for (int j = jmax (0, i - reach); j <= jmin (count - 1, i + reach); ++j) m = jmax (m, level[(size_t) j]);
+            tallest[(size_t) i] = m;
+        }
+        const float dt = jmin (frameDt, 0.033f);
+        bool visible = false, changing = false;
+        for (int i = 0; i < count; ++i)
+        {
+            float sum = 0;                        // smoothing the tallest points never dips under a peak
+            const int lo = jmax (0, i - reach), hi = jmin (count - 1, i + reach);
+            for (int j = lo; j <= hi; ++j) sum += tallest[(size_t) j];
+            const float target = sum / (float) (hi - lo + 1);
+            auto& top = crest[(size_t) i]; auto& up = lift[(size_t) i]; auto& speed = rise[(size_t) i];
+            const float before = top;
+            if (target >= top)
+            {
+                if (target - top > 0.3f) speed += jmin (target - top, 6.0f) * 22.0f;
+                top = follow (top, target, 0.03f, 0.03f);
+                wait[(size_t) i] = 1.1f;
+            }
+            else if ((wait[(size_t) i] -= frameDt) <= 0)
+                top = jmax (target, top - (target < -84.0f ? 34.0f : 7.0f) * frameDt);
+            speed += (-220.0f * up - 9.0f * speed) * dt;          // a soft spring: the bounce
+            up = jlimit (-3.0f, 11.0f, up + speed * dt);
+            visible = visible || top > -80.0f;
+            changing = changing || std::abs (top - before) > 0.02f || std::abs (speed) > 2.0f;
+        }
+        const bool was = ghosting;
+        ghosting = visible;
+        return changing || (visible && lively > 0) || was != visible;
+    }
+    void drawGhost (Graphics& g, const Theme& t)
+    {
+        const float W = (float) getWidth(), H = (float) getHeight();
+        const double now = Time::getMillisecondCounterHiRes() * 0.001;
+        Random jitter ((int64) (now * 24.0) * 7919 + 5);
+        const float phase = (float) std::fmod (now * 6.0, MathConstants<double>::twoPi);
+        Path bolt;
+        std::vector<Point<float>> stretch;                    // the line's knots, for the little tendrils
+        stretch.reserve (100);
+        Point<float> last, highest (0, H);
+        bool pen = false;
+        for (int k = 0; k <= 90; ++k)
+        {
+            const size_t i = (size_t) jmin (719, k * 8);
+            const float shake = (jitter.nextFloat() - 0.5f) * 3.4f, kink = (jitter.nextFloat() - 0.5f) * 8.0f;
+            if (crest[i] <= -80.0f) { pen = false; continue; }
+            const Point<float> at (W * (float) i / 719.0f,
+                                   jlimit (3.0f, H - 3.0f, H * (-crest[i] / 84.0f) - 8.0f - lift[i] + shake + std::sin ((float) k * 0.7f - phase) * 1.3f));
+            if (! pen) bolt.startNewSubPath (at);
+            else { bolt.lineTo ((last + at) * 0.5f + Point<float> (0, kink)); bolt.lineTo (at); }   // a kink between every knot
+            last = at; pen = true;
+            stretch.push_back (at);
+            if (at.y < highest.y) highest = at;
+        }
+        const float glow = flicker (now, 91);
+        if (stretch.size() > 8)
+        {
+            Random where ((int64) (now * 7.0) * 131 + 9);     // short forks that jump around the line
+            for (int f = 0; f < 5; ++f)
+            {
+                const auto from = stretch[(size_t) where.nextInt ((int) stretch.size())];
+                const auto to = from + Point<float> ((where.nextFloat() - 0.5f) * 30.0f, -6.0f - 13.0f * where.nextFloat());
+                bolt.addPath (Plasma::jagged (from, to, 6.0f, where.nextInt64(), (int64) (now * 24.0)));   // stroked with the line
+            }
+        }
+        // one wide halo, a bright body and a hot centre: the forks share the strokes, so they cost little
+        g.setColour (t.glow.withAlpha (0.24f * glow));   g.strokePath (bolt, PathStrokeType (7.0f, PathStrokeType::beveled, PathStrokeType::butt));
+        g.setColour (t.accent.withAlpha (0.85f * glow)); g.strokePath (bolt, PathStrokeType (2.2f, PathStrokeType::beveled, PathStrokeType::rounded));
+        g.setColour (t.core.withAlpha (0.9f * glow));    g.strokePath (bolt, PathStrokeType (0.8f, PathStrokeType::beveled, PathStrokeType::butt));
+        if (stretch.size() > 8) drawSpark (g, t, highest, 9.0f, 0.85f * glow);    // the tallest build-up
+        const auto chip = Rectangle<float> (W - 142.0f, 10, 100, 20);
+        g.setColour (Colours::black.withAlpha (0.7f)); g.fillRoundedRectangle (chip, 10);
+        g.setColour (t.core); g.setFont (FontOptions (12.0f, Font::bold));
+        g.drawText ("PEAK GHOST", chip, Justification::centred);
     }
     // Changes whenever anything drawn from the controls changes.
     double controlsHash() const
@@ -965,6 +1139,7 @@ struct Analyzer : Component
         g.fillPath (fill);                                                   // colour fades into the floor
         g.setGradientFill (rainbow (0.25f)); g.strokePath (spec, PathStrokeType (3));
         g.setGradientFill (rainbow (1.0f));  g.strokePath (spec, PathStrokeType (1.0f));
+        if (ghosting) drawGhost (g, t);
 
         g.setFont (FontOptions (10.0f, Font::bold)); g.setColour (Colours::white.withAlpha (0.6f));
         for (float f : { 50.f, 100.f, 200.f, 500.f, 1000.f, 2000.f, 5000.f, 10000.f })
@@ -1128,8 +1303,10 @@ struct Analyzer : Component
     float gridScale = 0;
     bool gridDark = false;
     double seen = 0;
-    std::array<float, 720> level {};
+    std::array<float, 720> level {}, crest {}, lift {}, rise {}, wait {};
     std::array<float, 240> shown {};
+    float lively = 0;
+    bool ghosting = false;
     int selected = 0, dragging = -1;
     std::function<void (int)> onSelect;
 };
@@ -1221,84 +1398,6 @@ struct EqPage : Component
 };
 
 // ============================================================== meters
-// Lightning in a plasma globe: each bolt wanders, forks, crackles and now and then jumps somewhere else.
-struct Plasma
-{
-    static constexpr int kBolts = 7;
-    struct Bolt { float pos = 0.5f, drift = 0, bright = 0.7f, reach = 0.7f; double next = 0; int64 seed = 1; };
-
-    // amount is how deep the compression is, kick is how suddenly it just dug in.
-    void advance (double now, float amount, float kickNow)
-    {
-        const float dt = (float) jlimit (0.0, 0.05, now - last);
-        const bool hit = kickNow > 0.3f && kickNow > kick + 0.12f;          // a fresh pump restrikes several at once
-        kick = jmax (kickNow, kick * std::exp (-dt / 0.11f));
-        last = now;
-        for (auto& b : bolts)
-        {
-            if (hit && rng.nextFloat() < 0.65f) b.next = 0;
-            if (now >= b.next)                                   // strike: a new path to a new spot
-            {
-                b.pos = rng.nextFloat(); b.drift = (rng.nextFloat() - 0.5f) * 1.4f;
-                b.bright = 1.0f; b.seed = rng.nextInt64();
-                const float u = rng.nextFloat();
-                b.reach = rng.nextInt (6) == 0 ? 1.0f : 0.22f + 0.68f * u;       // mostly uneven, now and then all the way
-                const float wait = rng.nextFloat();
-                b.next = now + 0.05 + (0.85 - 0.6 * amount) * wait * wait;        // mostly quick, sometimes it lingers
-            }
-            b.pos += (b.drift + (rng.nextFloat() - 0.5f) * 3.0f) * dt;
-            if (b.pos < 0.0f || b.pos > 1.0f) { b.pos = jlimit (0.0f, 1.0f, b.pos); b.drift = -b.drift; }
-            b.bright += (0.55f + 0.2f * rng.nextFloat() - b.bright) * jmin (1.0f, dt * 9.0f);
-        }
-    }
-    // A jagged line made by repeatedly knocking midpoints sideways. The shape holds, the edges crackle.
-    static Path jagged (Point<float> a, Point<float> b, float rough, int64 seed, int64 crackle)
-    {
-        Random shape (seed), jitter (seed ^ (crackle * 7919));
-        std::array<float, 33> off {};
-        float size = rough;
-        for (int step = 16; step > 0; step /= 2, size *= 0.56f)
-            for (int i = step; i < 32; i += step * 2)
-                off[(size_t) i] = 0.5f * (off[(size_t) (i - step)] + off[(size_t) (i + step)])
-                                + size * ((shape.nextFloat() - 0.5f) * 1.6f + (jitter.nextFloat() - 0.5f) * 0.7f);
-        const auto d = b - a;
-        const float len = jmax (1.0f, d.getDistanceFromOrigin());
-        const Point<float> normal (-d.y / len, d.x / len);
-        Path path;
-        path.startNewSubPath (a);
-        for (int i = 1; i <= 32; ++i) path.lineTo (a + d * (i / 32.0f) + normal * off[(size_t) i]);
-        return path;
-    }
-    void draw (Graphics& g, const Theme& t, Point<float> from, float radius, float a0, float a1, float amount, float shimmer = 1.0f) const
-    {
-        const float presence = jmin (1.0f, amount * 3.5f) * shimmer;           // so it fades out, not blinks off
-        const auto crackle = (int64) (last * 30.0);
-        const int count = jlimit (2, kBolts, 2 + (int) (amount * 4.0f + kick * 3.0f));
-        for (int n = 0; n < count; ++n)
-        {
-            const auto& b = bolts[(size_t) n];
-            const float length = radius * jlimit (0.16f, 0.98f, b.reach * (0.45f + 0.6f * amount + 0.4f * kick));
-            const auto to = from.getPointOnCircumference (length, a0 + b.pos * (a1 - a0));
-            const float alpha = jmin (1.0f, b.bright * (0.5f + 0.55f * amount + 0.4f * kick)) * presence;
-            const auto main = jagged (from, to, (9.0f + 20.0f * amount + 10.0f * kick) * (0.5f + 0.6f * b.reach), b.seed, crackle);
-            drawFilament (g, t, main, (0.4f + 0.75f * amount + 0.55f * kick) * (0.6f + 0.6f * b.bright), alpha);
-            Random fork (b.seed + 11);
-            for (int f = 0; f < (b.bright > 0.72f ? 2 : 1); ++f)        // branches flare on a fresh strike
-            {
-                const auto start = main.getPointAlongPath (main.getLength() * (0.35f + 0.45f * fork.nextFloat()));
-                const float turn = a0 + b.pos * (a1 - a0) + (fork.nextFloat() - 0.5f) * 2.2f;
-                const auto end = start.getPointOnCircumference (length * (0.1f + 0.3f * fork.nextFloat()), turn);
-                drawFilament (g, t, jagged (start, end, 8.0f, b.seed + 31 + f, crackle), 0.45f + 0.35f * amount, alpha * 0.7f, true);
-            }
-            drawSpark (g, t, to, (3.0f + 8.0f * amount) * (0.6f + 0.6f * b.bright), alpha);
-        }
-        drawSpark (g, t, from.translated (0, -radius * 0.2f), 10.0f + 18.0f * amount, 0.5f * amount * presence);
-    }
-    std::array<Bolt, kBolts> bolts;
-    double last = 0;
-    float kick = 0;
-    Random rng;
-};
 
 // The glow of a gain reduction meter: lights the moment compression starts, holds the peak for an
 // instant, then takes 0.3 s to fade away.
@@ -1306,13 +1405,14 @@ struct Afterglow
 {
     bool tick (float grDb)                        // true while there is something to redraw
     {
-        const float want = grDb > 0.05f ? std::pow (jlimit (0.0f, 1.0f, grDb / 7.0f), 0.5f) : 0.0f;
+        const float want = grDb > 0.05f ? std::pow (jlimit (0.0f, 1.0f, grDb / full), 0.5f) : 0.0f;
         const float before = level;
         if (want >= level) { level = peak = want; held = 0.04f; }
         else if ((held -= frameDt) <= 0) level = jmax (want, level - peak * frameDt / 0.3f);
         return level > 0.0f || before > 0.0f;
     }
     float level = 0, peak = 0, held = 0;
+    float full = 7.0f;                           // the reduction that lights it completely
 };
 
 // Moving-needle meter.
@@ -1432,14 +1532,15 @@ struct LedBar : Component
 // crackling down inside it that glows on and dies away with the limiting.
 struct GrTube : Component
 {
-    static constexpr float kRange = 12.0f;
+    static constexpr float kRange = 6.0f;          // this limiter is for a few dB, so the scale spends itself there
+    GrTube() { after.full = 3.5f; }
     void set (float db)
     {
         float next = follow (value, db, 0.009f, 0.11f);
         if (next < 0.03f) next = 0;
         const bool shining = after.tick (db);
         average += (1.0f - std::exp (-frameDt / 0.16f)) * (next - average);
-        if (after.level > 0) plasma.advance (Time::getMillisecondCounterHiRes() * 0.001, after.level, jlimit (0.0f, 1.0f, (next - average) / 2.2f));
+        if (after.level > 0) plasma.advance (Time::getMillisecondCounterHiRes() * 0.001, after.level, jlimit (0.0f, 1.0f, (next - average) / 1.2f));
         const bool moved = next != value;
         value = next;
         if (shining || moved) repaint();
@@ -1453,13 +1554,13 @@ struct GrTube : Component
         g.setColour (t.accent); g.setFont (FontOptions (13.0f, Font::bold));
         g.drawText ("GAIN REDUCTION", r.removeFromTop (18), Justification::centred);
         const auto readout = r.removeFromBottom (24);
-        const auto tube = r.withSizeKeepingCentre (54.0f, r.getHeight() - 8);
-        for (int i = 3; i >= 1; --i)
+        const auto tube = r.withSizeKeepingCentre (76.0f, r.getHeight() - 8);
+        for (int i = 4; i >= 1; --i)
         {
-            g.setColour (t.glow.withAlpha (0.20f * amount * shimmer));
-            g.drawRoundedRectangle (tube.expanded ((float) i * 2.5f), 16, 3.5f);
+            g.setColour (t.glow.withAlpha (0.24f * amount * shimmer));
+            g.drawRoundedRectangle (tube.expanded ((float) i * 2.8f), 18, 4.0f);
         }
-        g.setColour (Colour (0xff040308).interpolatedWith (t.glow, 0.35f * amount * shimmer)); g.fillRoundedRectangle (tube, 14);
+        g.setColour (Colour (0xff040308).interpolatedWith (t.glow, 0.4f * amount * shimmer)); g.fillRoundedRectangle (tube, 16);
         const float level = jlimit (0.0f, 1.0f, value / kRange);
         const auto inner = tube.reduced (4);
         {
@@ -1472,26 +1573,33 @@ struct GrTube : Component
             {
                 const float presence = jmin (1.0f, amount * 3.5f) * shimmer;
                 const auto crackle = (int64) (now * 30.0);
-                for (int n = 0; n < 4; ++n)
+                for (int n = 0; n < 6; ++n)
                 {
                     const auto& b = plasma.bolts[(size_t) n];
-                    const float length = inner.getHeight() * jlimit (0.06f, 1.0f, jmax (level, 0.10f) * (0.6f + 0.6f * b.reach));
-                    const Point<float> from (inner.getCentreX() + (n - 1.5f) * 7.0f, inner.getY());
-                    const Point<float> to (inner.getX() + inner.getWidth() * (0.1f + 0.8f * b.pos), inner.getY() + length);
-                    drawFilament (g, t, Plasma::jagged (from, to, 7.0f + 9.0f * amount, b.seed, crackle), 0.45f + 0.7f * amount, b.bright * presence, n > 1);
-                    drawSpark (g, t, to, 4.0f + 8.0f * amount, b.bright * presence);
+                    const float length = inner.getHeight() * jlimit (0.08f, 1.0f, jmax (level, 0.14f) * (0.55f + 0.65f * b.reach));
+                    const Point<float> from (inner.getCentreX() + (n - 2.5f) * 7.0f, inner.getY());
+                    const Point<float> to (inner.getX() + inner.getWidth() * (0.06f + 0.88f * b.pos), inner.getY() + length);
+                    drawFilament (g, t, Plasma::jagged (from, to, 10.0f + 16.0f * amount, b.seed, crackle), 0.65f + 1.0f * amount, b.bright * presence, n > 2);
+                    drawSpark (g, t, to, 6.0f + 11.0f * amount, b.bright * presence);
+                }
+                if (level > 0.01f)                          // an arc across the tube marks the exact reduction
+                {
+                    const float y = fill.getBottom();
+                    drawFilament (g, t, Plasma::jagged ({ inner.getX(), y }, { inner.getRight(), y }, 6.0f + 6.0f * amount, 9001, crackle),
+                                  1.0f + 0.8f * amount, presence);
+                    drawSpark (g, t, { inner.getCentreX(), y }, 14.0f + 16.0f * amount, 0.6f * presence);
                 }
             }
         }
-        g.setColour (t.accent.withAlpha (0.8f)); g.drawRoundedRectangle (tube, 14, 1.6f);
-        g.setColour (Colours::white.withAlpha (0.10f)); g.fillRoundedRectangle (tube.withTrimmedRight (tube.getWidth() * 0.68f).reduced (3, 8), 6);
-        g.setFont (FontOptions (10.0f, Font::bold));
-        for (int db = 0; db <= (int) kRange; db += 3)
+        g.setColour (t.accent.withAlpha (0.8f)); g.drawRoundedRectangle (tube, 16, 1.8f);
+        g.setColour (Colours::white.withAlpha (0.10f)); g.fillRoundedRectangle (tube.withTrimmedRight (tube.getWidth() * 0.72f).reduced (3, 8), 7);
+        g.setFont (FontOptions (11.0f, Font::bold));
+        for (int db = 0; db <= (int) kRange; ++db)
         {
             const float y = inner.getY() + inner.getHeight() * (float) db / kRange;
-            g.setColour (Colours::white.withAlpha (0.55f));
+            g.setColour (Colours::white.withAlpha (0.6f));
             g.fillRect (tube.getRight() + 4, y - 0.5f, 6.0f, 1.0f);
-            g.drawText (String (db), Rectangle<float> (tube.getRight() + 12, y - 6, 20, 12), Justification::centredLeft);
+            g.drawText (String (db), Rectangle<float> (tube.getRight() + 13, y - 6, 20, 12), Justification::centredLeft);
         }
         g.setColour (Colours::white); g.setFont (FontOptions (19.0f, Font::bold));
         g.drawText (value > 0 ? "-" + String (value, 1) + " dB" : String ("0.0 dB"), readout, Justification::centred);
@@ -1750,10 +1858,11 @@ struct LimPage : Component
         screen.addAndMakeVisible (bmIn);  bmIn.setBounds (20, 20, 500, 24);
         screen.addAndMakeVisible (bmOut); bmOut.setBounds (20, 56, 500, 24);
         screen.addAndMakeVisible (bmGr);  bmGr.setBounds (20, 104, 500, 34);
-        full.sw ("bmColor", "COLOR", { "OFF", "ODD A", "ODD B" }, 196, 225, 250);
-        full.toggle ("bmClip", "CLIP", 470, 242, 110);
-        full.knob ("bmDrive", "P1  COLOR DRIVE", 200, 285, 150, 110);
-        full.knob ("bmRelease", "P2  RELEASE", 560, 285, 150, 110);
+        full.sw ("bmColor", "COLOR", { "OFF", "ODD A", "ODD B" }, 196, 214, 250);
+        full.toggle ("bmClip", "CLIP", 470, 231, 110);
+        full.knob ("bmDrive", "P1  COLOR DRIVE", 200, 285, 130, 110);
+        full.knob ("bmTh", "THRESHOLD", 372, 265, 164, 134);
+        full.knob ("bmRelease", "P2  RELEASE", 578, 285, 130, 110);
 
         // Slam: two needle meters, two LED ladders, ELOP section left of FET section.
         slam.add (&slL, 0, 0, 260, 140); slam.add (&slR, 648, 0, 260, 140);
@@ -1770,14 +1879,15 @@ struct LimPage : Component
         slam.knob ("slDrive", "TUBE DRIVE", 404, 190, 100, 130);
 
         // Future: faders, with the gain reduction tube in the middle.
-        future.add (&oxIn, 140, 14, 34, 330); future.add (&oxGr, 488, 0, 140, 366); future.add (&oxOut, 868, 14, 34, 330);
-        future.fader ("oxIn", "INPUT", 36, 0, 100, 350);
-        future.fader ("oxAtt", "ATTACK", 196, 0, 92, 350);
-        future.fader ("oxRel", "RELEASE", 290, 0, 92, 350);
-        future.fader ("oxKnee", "SOFT KNEE", 384, 0, 92, 350);
-        future.fader ("oxEnh", "ENHANCE", 640, 0, 104, 350);
-        future.fader ("oxOut", "OUTPUT TRIM", 752, 0, 104, 350);
-        future.toggle ("oxAuto", "AUTO GAIN", 214, 362, 230);
+        future.add (&oxIn, 98, 14, 30, 330); future.add (&oxGr, 494, 0, 150, 366); future.add (&oxOut, 870, 14, 30, 330);
+        future.fader ("oxIn", "INPUT", 8, 0, 88, 350);
+        future.fader ("oxTh", "THRESHOLD", 134, 0, 96, 350);
+        future.fader ("oxAtt", "ATTACK", 234, 0, 84, 350);
+        future.fader ("oxRel", "RELEASE", 320, 0, 84, 350);
+        future.fader ("oxKnee", "SOFT KNEE", 406, 0, 84, 350);
+        future.fader ("oxEnh", "ENHANCE", 654, 0, 96, 350);
+        future.fader ("oxOut", "OUTPUT TRIM", 762, 0, 102, 350);
+        future.toggle ("oxAuto", "AUTO GAIN", 254, 362, 230);
 
         extras.title ("CRUSH SAFETY", 0, 34, 150);
         extras.knob ("ceiling", "CEILING", 160, 0, 110, 96);
@@ -1957,6 +2067,7 @@ static void applyPreset (APVTS& state, int index)
     for (auto* base : state.processor.getParameters())
         if (auto* p = dynamic_cast<RangedAudioParameter*> (base))
         { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+    if (index > 0) { put ("bmTh", 0); put ("oxTh", 0); }        // presets set their own drive; only Default starts pulled down
     for (auto& token : StringArray::fromTokens (kPresets[index].settings, " ", ""))
     {
         if (token.isEmpty()) continue;

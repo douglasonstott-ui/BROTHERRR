@@ -21,8 +21,14 @@ then rescan plugins.
 - EQ: double-click to add or remove a band, drag to move, scroll to change width.
 - Double-click a knob to reset it. Click the loudness meter to restart the reading.
 - Presets are starting points, set for a mix around -16 LUFS with peaks near -6 dB. If your mix is
-  already louder than that, turn the limiter input down or the compressor threshold up.
+  already louder than that, turn the limiter input down (or its threshold toward 0) or the
+  compressor threshold up.
 - MODE A / MODE B (top right) switches between the red and dark looks.
+- **Threshold** (Full and Future limiters): turn it down for more limiting; the output stays at the
+  ceiling, so it also gets louder. It starts at -5 dB on a new instance and on the Default preset.
+  Presets use 0 and set their own input drive. Projects saved with an earlier build load at 0.
+- **Peak Ghost** (EQ screen): the plasma line resting on the spectrum shows where the mix has been
+  peaking over the last second or so.
 - Ceiling tops out at -0.6 dB. Use -1 dB for streaming; MP3/AAC conversion can still overshoot.
 - Latency is about 4 ms (your DAW compensates for it). It does not count your interface buffer.
 
@@ -37,4 +43,4 @@ maker. Keep their brand names off anything you share. Built with JUCE; check its
 - **Presets** are sorted into folders. "... Style" names are our own takes on a producer's sound. They are not those producers' presets and are not endorsed by them; rename them before selling or sharing widely.
 - **WUMBO** (in BUFFS): one switch of extra size - bass harmonics, a mid/side tone lift, gentle console and tape style saturation and a little width.
 - **Air** (in BUFFS): a high end exciter that lifts quiet detail more than loud peaks.
-- **Future** (limiter tab): faders for Input, Attack, Release, Soft Knee, Enhance and Output Trim, plus Auto Gain. Output Trim only turns down. Presets and projects saved with the earlier Future controls come up with the new defaults.
+- **Future** (limiter tab): faders for Input, Threshold, Attack, Release, Soft Knee, Enhance and Output Trim, plus Auto Gain. Output Trim only turns down. Its gain reduction meter reads 0 to 6 dB.
