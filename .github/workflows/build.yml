@@ -1,24 +1,30 @@
 
 name: Build Crush
-
 on: [push, workflow_dispatch]
-
 jobs:
   build:
     runs-on: windows-latest
-
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
+      - name: Find the newest upload
+        shell: bash
+        run: |
+          newest=0
+          while IFS= read -r file; do
+            dir=$(dirname "$(dirname "$file")")
+            when=$(git log -1 --format=%ct -- "$dir/Source" "$dir/Assets" "$dir/CMakeLists.txt")
+            if [ "$when" -gt "$newest" ]; then newest=$when; folder="$dir"; fi
+          done < <(git ls-files '*Source/Plugin.cpp')
+          echo "Building from: $folder"
+          echo "SRC=$folder" >> "$GITHUB_ENV"
       - name: Configure Crush
-        run: cmake -S Crush -B build -DCMAKE_BUILD_TYPE=Release
-
+        run: cmake -S "${{ env.SRC }}" -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build Crush
         run: cmake --build build --config Release --parallel 4
-
       - name: Run Tests
         run: ctest --test-dir build -C Release --output-on-failure
-
       - name: Upload Crush
         uses: actions/upload-artifact@v4
         with:
