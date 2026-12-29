@@ -5,21 +5,23 @@ Smooth (with Focus) > Limiter. A safety limiter is always on at the end.
 
 ## Update your GitHub copy
 1. Unzip the download and open the `Crush` folder.
-2. In your repository on github.com, click into the `brother` folder.
-3. Add file > Upload files. Drag in everything inside `Crush`, then Commit changes.
-4. Open the Actions tab and wait for the green tick, then download Brother-windows.
-The workflow file does not change. The download keeps the old name; the plugin inside is Crush.
+2. In your repository on github.com, click into the `Crush` folder.
+3. Add file > Upload files. Drag in everything inside your unzipped `Crush` (including `Assets`), then Commit changes.
+4. Open the Actions tab and wait for the green tick, then download Crush-windows.
+The workflow file does not change.
 
 ## Install (Windows)
-Delete the old `Brother.vst3` from `C:\Program Files\Common Files\VST3`, copy in `Crush.vst3`,
-then rescan plugins. Settings saved with the old plugin may not carry over.
+Close your music software, replace `Crush.vst3` in `C:\Program Files\Common Files\VST3` with the new one,
+then rescan plugins.
 
 ## Using it
 - Put Crush LAST on the master. Your DAW's bypass button also bypasses the clip protection.
 - Turn up speakers only after you have heard it: presets change level.
 - EQ: double-click to add or remove a band, drag to move, scroll to change width.
 - Double-click a knob to reset it. Click the loudness meter to restart the reading.
-- Presets are starting points. Set the input or threshold to suit your mix.
+- Presets are starting points, set for a mix around -16 LUFS with peaks near -6 dB. If your mix is
+  already louder than that, turn the limiter input down or the compressor threshold up.
+- MODE A / MODE B (top right) switches between the red and dark looks.
 - Ceiling tops out at -0.6 dB. Use -1 dB for streaming; MP3/AAC conversion can still overshoot.
 - Latency is about 55 ms (your DAW compensates on playback; it is too slow for live monitoring).
 
@@ -27,3 +29,8 @@ then rescan plugins. Settings saved with the old plugin may not carry over.
 The hardware-style modes are original approximations, not measured from or endorsed by any
 maker. Keep their brand names off anything you share. Built with JUCE; check its licence
 (juce.com) before selling or distributing. Lettering: Audiowide (SIL OFL, see Assets/OFL.txt).
+
+## Sparkle, Pump and presets
+- **Sparkle** (top of BUFFS): one slider of mix-bus polish - gentle three-band glue, low/mid warmth, a light tone lift and width. The small MIX knob blends it with the untouched signal. Our own design, inspired by one-knob mix bus tools.
+- **Pump** (compressor tab): 50 leaves the compressor as it is, higher makes it swing harder, lower holds it steadier.
+- **Presets** are sorted into folders. "... Style" names are our own takes on a producer's sound. They are not those producers' presets and are not endorsed by them; rename them before selling or sharing widely.

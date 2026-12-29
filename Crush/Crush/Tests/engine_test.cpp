@@ -51,7 +51,7 @@ int main() {
         p.lim.on = !(kind == 3 && hot == 0);
         p.lim.ceilingDb = hot ? -0.6 : -1.0;     // -0.6 is the highest the plugin allows
         for (int b = 0; b < kBands; ++b) p.bands[b] = { true, FilterType::Bell, 40.0 * std::pow(1.45, b), b % 3 == 0 ? 9.0 : -3.0, 3.0 };
-        p.tilt = 4; p.smooth = 1; p.dream = 1; p.eqPost = hot != 0;
+        p.tilt = 4; p.smooth = 1; p.dream = 1; p.eqPost = hot != 0; p.spark = 1; p.sparkMix = hot ? 1.0 : 0.5;
         p.buffs = { true, (SatStyle) (cm), 1.0, hot ? 1.0 : 0.0, 20, 1, 1 };
         std::mt19937 rng(1);
         std::vector<double> out;
