@@ -5,7 +5,7 @@ Vocal compressor, cleaner, scream distortion and gang-vocal maker, built around 
 ## Get the Windows plugin
 
 1. In your GitHub repo, press **Add file > Upload files** and drag in the `ROAR` folder.
-2. The build recipe has to sit at the top of the repo: **Add file > Create new file**, name it `.github/workflows/roar.yml`, and paste in the contents of `roar.yml` (it is next to this folder in the zip).
+2. The first time only, the build recipe has to be at `.github/workflows/roar.yml` in the repo. A copy anywhere else does nothing.
 3. Open the **Actions** tab and wait for **Build ROAR** to finish, then download **ROAR-windows**.
 4. Copy `ROAR.vst3` into `C:\Program Files\Common Files\VST3` and rescan plugins in your DAW.
 

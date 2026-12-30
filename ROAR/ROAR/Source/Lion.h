@@ -124,13 +124,13 @@ private:
     static float rnd (uint32_t& s) { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return float (s & 0xffffff) / 16777216.f; }
     static float bump (float x, float y, float cx, float cy, float rx, float ry) { x = (x - cx) / rx; y = (y - cy) / ry; return std::exp (-(x * x + y * y)); }
 
+    static constexpr u32 m = 0x00ff00ffu;                                        // red+blue, or alpha+green, two channels at a time
+    static inline u32 lerp2 (u32 p, u32 q, u32 f) { return ((p * (256u - f) + q * f) >> 8) & m; }
     inline u32 shadePixel (int fx, int fy, int light, int amb, int rimG) const
     {
         fx = std::max (0, std::min (fx, ((W - 1) << 16) - 1)); fy = std::max (0, std::min (fy, ((H - 1) << 16) - 1));
         const u32* s = canvas.data() + (size_t) (fy >> 16) * W + (fx >> 16);
         const u32 u = (u32) (fx >> 8) & 255u, v = (u32) (fy >> 8) & 255u;
-        constexpr u32 m = 0x00ff00ffu;
-        auto lerp2 = [] (u32 p, u32 q, u32 f) { return ((p * (256u - f) + q * f) >> 8) & m; };
         const u32 rb = lerp2 (lerp2 (s[0] & m, s[1] & m, u), lerp2 (s[W] & m, s[W + 1] & m, u), v);
         const u32 ag = lerp2 (lerp2 ((s[0] >> 8) & m, (s[1] >> 8) & m, u), lerp2 ((s[W] >> 8) & m, (s[W + 1] >> 8) & m, u), v);
         const int g = light + (((int) (ag >> 16) * rimG) >> 8);
