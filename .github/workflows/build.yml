@@ -1,6 +1,9 @@
 
 name: Build Crush
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths: ['Crush*/**', 'brother/**']
+  workflow_dispatch:
 jobs:
   build:
     runs-on: windows-latest
