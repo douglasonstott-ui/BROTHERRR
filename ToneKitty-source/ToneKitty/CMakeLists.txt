@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.22)
+project(ToneKitty VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+include(FetchContent)
+set(FETCHCONTENT_QUIET OFF)
+FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 2c30378c68f3a28774cb91b27bd2321992767d96)
+FetchContent_MakeAvailable(JUCE)
+# Neural Amp Modeler core (MIT) with its Eigen + json dependencies: plays A2 and A1 captures
+FetchContent_Declare(NAMCORE GIT_REPOSITORY https://github.com/sdatkinson/NeuralAmpModelerCore.git GIT_TAG 98e6836298529c130241c3a54fc990a2c841f3ec GIT_SUBMODULES_RECURSE TRUE SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(NAMCORE)
+set(NAM ${namcore_SOURCE_DIR})
+
+juce_add_plugin(ToneKitty
+  COMPANY_NAME "ToneKitty" BUNDLE_ID com.tonekitty.plugin PLUGIN_MANUFACTURER_CODE Kity PLUGIN_CODE Tkty
+  FORMATS VST3 Standalone PRODUCT_NAME "ToneKitty" ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/Assets/icon.png
+  IS_SYNTH FALSE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE VST3_CATEGORIES Fx Distortion Guitar
+  COPY_PLUGIN_AFTER_BUILD FALSE MICROPHONE_PERMISSION_ENABLED TRUE)
+juce_add_binary_data(KittyData SOURCES Assets/assets1.zip Assets/assets2.zip Assets/assets3.zip Assets/nets.bin)
+file(GLOB NAM_SRC CONFIGURE_DEPENDS ${NAM}/NAM/*.cpp ${NAM}/NAM/wavenet/*.cpp ${NAM}/NAM/standard/*/*.cpp)
+add_library(namcore OBJECT ${NAM_SRC})
+set_target_properties(namcore PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(namcore SYSTEM PUBLIC ${NAM} ${NAM}/NAM ${NAM}/Dependencies/eigen ${NAM}/Dependencies/nlohmann)
+target_compile_definitions(namcore PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST NOMINMAX WIN32_LEAN_AND_MEAN)
+target_sources(ToneKitty PRIVATE Source/Processor.cpp Source/Editor.cpp Source/Assets.cpp $<TARGET_OBJECTS:namcore>)
+target_include_directories(ToneKitty PRIVATE Source)
+target_compile_definitions(ToneKitty PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0 JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=0
+  PRIVATE $<TARGET_PROPERTY:namcore,INTERFACE_COMPILE_DEFINITIONS>)
+target_include_directories(ToneKitty SYSTEM PRIVATE $<TARGET_PROPERTY:namcore,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(ToneKitty PRIVATE KittyData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags $<$<NOT:$<BOOL:${TONEKITTY_TESTS}>>:juce::juce_recommended_lto_flags>)
+# AVX2 covers every AMD Ryzen and every Intel chip since 2013
+if(MSVC)
+  target_compile_options(namcore PRIVATE /O2 /Ob3 /fp:fast /arch:AVX2 /bigobj)
+  target_compile_options(ToneKitty PRIVATE /O2 /Ob3 /fp:fast /arch:AVX2 /bigobj)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  target_compile_options(namcore PRIVATE -O3 -mavx2 -mfma -ffast-math -fno-finite-math-only)
+  target_compile_options(ToneKitty PRIVATE -O3 -mavx2 -mfma -ffast-math -fno-finite-math-only)
+endif()
+if(TONEKITTY_TESTS)
+  target_compile_definitions(ToneKitty PUBLIC JUCE_MODAL_LOOPS_PERMITTED=1)
+  add_subdirectory(tools/host)
+endif()
