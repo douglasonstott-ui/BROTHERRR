@@ -1,5 +1,8 @@
 name: Build ROAR
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths: ['ROAR*/**']
+  workflow_dispatch:
 jobs:
   build:
     runs-on: windows-latest
