@@ -1,0 +1,12 @@
+ToneKitty for Windows (64-bit)
+
+1. Close your DAW.
+2. Copy the whole ToneKitty.vst3 folder into:
+   C:\Program Files\Common Files\VST3
+3. Open Fender Studio Pro or Reaper and rescan plugins.
+4. Put ToneKitty on your guitar track. It listens to the LEFT input by default (change it in the ... menu).
+
+ToneKitty.exe is the standalone version, no DAW needed.
+In its audio settings pick your Focusrite ASIO driver and a 64 or 128 sample buffer.
+
+If Windows warns about an unknown publisher, that is because this is your own unsigned build.
