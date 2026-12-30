@@ -125,30 +125,53 @@ struct HalfBand
     }
 };
 
+// Radix-2 FFT. Twiddles are laid out stage by stage, so two butterflies go through at once on any 64-bit PC.
 struct Fft
 {
-    int n = 0; std::vector<std::complex<float>> tw; std::vector<int> rev;
+    int n = 0; std::vector<int> rev; std::vector<float> wr, wi;                 // per butterfly: (cos, cos) and (-sin, sin)
     void prepare (int size)
     {
-        n = size; tw.resize ((size_t) n / 2); rev.resize ((size_t) n);
-        for (int i = 0; i < n / 2; ++i) tw[(size_t) i] = std::polar (1.f, -2.f * pi * (float) i / (float) n);
+        n = size; rev.resize ((size_t) n);
         int bits = 0; while ((1 << bits) < n) ++bits;
         for (int i = 0; i < n; ++i) { int r = 0; for (int b = 0; b < bits; ++b) if (i & (1 << b)) r |= 1 << (bits - 1 - b); rev[(size_t) i] = r; }
+        wr.clear(); wi.clear();
+        for (int h = 2; h < n; h <<= 1)
+            for (int j = 0; j < h; ++j)
+            {
+                const double a = -3.14159265358979323846 * j / h; const float c = (float) std::cos (a), s = (float) std::sin (a);
+                wr.push_back (c); wr.push_back (c); wi.push_back (-s); wi.push_back (s);
+            }
     }
     void run (std::complex<float>* x, bool inverse) const
     {
         for (int i = 0; i < n; ++i) if (rev[(size_t) i] > i) std::swap (x[i], x[rev[(size_t) i]]);
-        for (int len = 2; len <= n; len <<= 1)
+        float* f = reinterpret_cast<float*> (x);                                // std::complex is two floats, by the standard
+        for (int i = 0; i < 2 * n; i += 4)                                      // first stage: no twiddle
         {
-            const int h = len / 2, st = n / len;
-            for (int i = 0; i < n; i += len)
-                for (int j = 0; j < h; ++j)
-                {
-                    const auto w = tw[(size_t) (j * st)]; const float wi = inverse ? -w.imag() : w.imag();
-                    const auto b = x[i + j + h]; const float re = b.real() * w.real() - b.imag() * wi, im = b.real() * wi + b.imag() * w.real();
-                    const auto a = x[i + j]; x[i + j] = { a.real() + re, a.imag() + im }; x[i + j + h] = { a.real() - re, a.imag() - im };
-                }
+            const float ar = f[i], ai = f[i + 1], br = f[i + 2], bi = f[i + 3];
+            f[i] = ar + br; f[i + 1] = ai + bi; f[i + 2] = ar - br; f[i + 3] = ai - bi;
         }
+        const float sign = inverse ? -1.f : 1.f;
+        for (int h = 2, at = 0; h < n; at += 2 * h, h <<= 1)
+            for (int i = 0; i < n; i += 2 * h)
+            {
+                float* a = f + 2 * i; float* b = a + 2 * h; const float* c = wr.data() + at; const float* s = wi.data() + at;
+               #if defined(__SSE2__) || defined(_M_X64)
+                const __m128 g = _mm_set1_ps (sign);
+                for (int j = 0; j < 2 * h; j += 4)
+                {
+                    const __m128 vb = _mm_loadu_ps (b + j), va = _mm_loadu_ps (a + j);
+                    const __m128 t = _mm_add_ps (_mm_mul_ps (vb, _mm_loadu_ps (c + j)), _mm_mul_ps (_mm_shuffle_ps (vb, vb, _MM_SHUFFLE (2, 3, 0, 1)), _mm_mul_ps (g, _mm_loadu_ps (s + j))));
+                    _mm_storeu_ps (a + j, _mm_add_ps (va, t)); _mm_storeu_ps (b + j, _mm_sub_ps (va, t));
+                }
+               #else
+                for (int j = 0; j < 2 * h; j += 2)
+                {
+                    const float re = b[j] * c[j] + b[j + 1] * sign * s[j], im = b[j + 1] * c[j + 1] + b[j] * sign * s[j + 1], ar = a[j], ai = a[j + 1];
+                    a[j] = ar + re; a[j + 1] = ai + im; b[j] = ar - re; b[j + 1] = ai - im;
+                }
+               #endif
+            }
     }
 };
 }

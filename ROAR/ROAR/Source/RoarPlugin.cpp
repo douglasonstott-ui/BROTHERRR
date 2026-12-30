@@ -185,15 +185,15 @@ public:
        #define ART(n) load (BinaryData::n, BinaryData::n##Size)
         lion.setArt (ART (lion_base_jpg), ART (lion_rim_png), ART (lion_mane_png), ART (lion_jaw_png), ART (lion_mouth_png), ART (lion_fangs_png), ART (lion_muzzle_png), ART (lion_eyes_png));
        #undef ART
-        for (auto& i : im) i = Image (Image::RGB, Lion::W, Lion::H, true, SoftwareImageType());
         px.resize ((size_t) (Lion::W * Lion::H));
-        draw(); front = 1 - front;
+        draw();
         startThread (Priority::low);
     }
     ~LionView() override { signalThreadShouldExit(); notify(); stopThread (2000); cancelPendingUpdate(); }
 
     void paint (Graphics& g) override
     {
+        wantedWidth = roundToInt ((float) getWidth() * g.getInternalContext().getPhysicalPixelScaleFactor());
         const ScopedLock sl (lock); g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
         g.drawImage (im[front], getLocalBounds().toFloat());
     }
@@ -204,43 +204,50 @@ public:
         const bool playing = quiet < .15f; const float gr = playing ? m.gr.load() : 0.f, open = playing ? m.mouth.load() : 0.f;    // transport stopped: he settles
         const float want = gr < .25f ? 0.f : std::pow (jlimit (0.f, 1.f, gr / 23.f), .8f);
         auto ease = [dt] (float& v, float to, float up, float down) { v += (to - v) * (1.f - std::exp (-dt / (to > v ? up : down))); if (std::abs (v - to) < .0008f) v = to; };
-        ease (pose.mouth, open, .014f, .050f); ease (pose.mean, want, .10f, .60f); ease (pose.glow, want, .028f, .16f); ease (pose.wind, want, .16f, .55f);
+        ease (jawLead, open, .016f, .022f); ease (pose.mouth, jawLead, .018f, .018f);     // two soft stages: no corners in the jaw's path
+        ease (pose.mean, want, .10f, .60f); ease (pose.glow, want, .028f, .16f); ease (pose.wind, want, .16f, .55f);
         lion.advance (dt, pose); shownGlow = pose.glow;
     }
     void draw()
     {
+        lion.setOutput (wantedWidth.load());
         lion.render (px.data(), Lion::W, pose);
-        const int back = 1 - front; const ScopedLock sl (lock); Image::BitmapData b (im[back], Image::BitmapData::writeOnly);
-        for (int y = 0; y < Lion::H; ++y)
+        const int w = lion.width(), h = lion.height(), back = 1 - front;
+        Image next;
+        { const ScopedLock sl (lock); next = im[back]; }
+        if (next.getWidth() != w) next = Image (Image::ARGB, w, h, false, SoftwareImageType());
         {
-            const uint32_t* s = px.data() + (size_t) y * Lion::W; uint8* d = b.getLinePointer (y);
-            if (b.pixelStride == 3) for (int x = 0; x < Lion::W; ++x, d += 3) { reinterpret_cast<PixelRGB*> (d)->set (PixelARGB ((uint8) 255, (uint8) (s[x] >> 16), (uint8) (s[x] >> 8), (uint8) s[x])); }
-            else for (int x = 0; x < Lion::W; ++x, d += b.pixelStride) { reinterpret_cast<PixelARGB*> (d)->set (PixelARGB ((uint8) 255, (uint8) (s[x] >> 16), (uint8) (s[x] >> 8), (uint8) s[x])); }
+            Image::BitmapData b (next, Image::BitmapData::writeOnly);              // our pixels are already opaque ARGB
+            for (int y = 0; y < h; ++y) std::memcpy (b.getLinePointer (y), px.data() + (size_t) y * Lion::W, (size_t) w * 4);
         }
-        front = back;
+        const ScopedLock sl (lock); im[back] = next; front = back;
     }
-
 private:
-    RoarProcessor& proc; Lion lion; Lion::Pose pose; Image im[2]; std::vector<uint32_t> px; int front = 0; CriticalSection lock; std::atomic<float> shownGlow { 0 }; float quiet = 1.f; uint32_t lastBeat = 0;
+    RoarProcessor& proc; Lion lion; Lion::Pose pose; Image im[2]; std::vector<uint32_t> px; int front = 0; CriticalSection lock; std::atomic<float> shownGlow { 0 }; std::atomic<int> wantedWidth { 1120 }; float jawLead = 0, quiet = 1.f; uint32_t lastBeat = 0;
     void handleAsyncUpdate() override { repaint(); }
     void run() override
     {
-        double last = Time::getMillisecondCounterHiRes(); bool settled = false;
+        double last = Time::getMillisecondCounterHiRes(); bool settled = false; int drawnWidth = 0;
         while (! threadShouldExit())
         {
-            const double t = Time::getMillisecondCounterHiRes(); const float dt = (float) jmin (.1, (t - last) * .001); last = t;
+            wait (100);                                                         // woken by the screen's own refresh
+            if (threadShouldExit()) break;
+            const double t = Time::getMillisecondCounterHiRes(); const float dt = (float) jmin (.1, (t - last) * .001);
+            if (dt < .025f) continue;                                           // at most ~30 evenly spaced frames a second
+            last = t;
             if (isShowingNow.load())
             {
                 const float r0 = pose.mouth, m0 = pose.mean; step (dt);
-                const bool still = pose.wind == 0.f && pose.glow == 0.f && pose.mouth == r0 && pose.mean == m0;
-                if (! (still && settled)) { draw(); triggerAsyncUpdate(); }     // asleep: nothing is drawn, nothing is spent
+                const bool still = pose.wind == 0.f && pose.glow == 0.f && pose.mouth == r0 && pose.mean == m0 && drawnWidth == wantedWidth.load();
+                if (! (still && settled)) { drawnWidth = wantedWidth.load(); draw(); triggerAsyncUpdate(); }     // asleep: nothing is drawn, nothing is spent
                 settled = still;
             }
-            const double spent = Time::getMillisecondCounterHiRes() - t; wait (jmax (4, 25 - (int) spent));
         }
     }
 public:
     std::atomic<bool> isShowingNow { true };
+private:
+    VBlankAttachment vblank { this, [this] { notify(); } };
 };
 
 //==============================================================================
@@ -609,7 +616,7 @@ private:
         auto dim = [] (auto& c, bool d) { if (c.dimmed != d) { c.dimmed = d; c.repaint(); } };
         dim (loose, ! on || v == 0); dim (scatter, ! on || v == 0); eyes.tick(); dim (blend, ! on || v == 0); dim (width, ! on); dim (tone, ! on); dim (pmode, ! on);
         const auto beat = proc.engine.meters.beat.load(); idle = beat == seenBeat ? idle + 1 : 0; seenBeat = beat; const float target = idle > 5 ? 0.f : proc.engine.meters.gr.load(); gr += (target - gr) * .4f; if (std::abs (gr - roarS.gr) > .04f) { roarS.gr = gr < .06f ? 0.f : gr; roarS.repaint(); }
-        inBar.tick(); outBar.tick(); scope.repaint();
+        inBar.tick(); outBar.tick(); if (idle < 30) scope.repaint();
         if (lastPreset != proc.preset) { lastPreset = proc.preset; box.repaint(); }
     }
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RoarEditor)

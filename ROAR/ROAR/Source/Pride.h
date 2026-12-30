@@ -22,8 +22,8 @@ public:
     {
         if (m != mode) { mode = m; build (m); }
         static const float lvl[] = { .42f, .72f, 1.05f, .40f, .40f };
-        target = width * lvl[mode];
-        hpS.set (Svf::hp, fs, 90.f * std::pow (8.f, tone), .6f); lpS.set (Svf::lp, fs, 19000.f * std::pow (.2f, tone), .6f);
+        target = 1.2f * width * lvl[mode];
+        hpS.set (Svf::hp, fs, 90.f * std::pow (8.f, 1.2f * tone), .6f); lpS.set (Svf::lp, fs, 19000.f * std::pow (.2f, 1.2f * tone), .6f);
         if (mode == highs) { focusF.set (Svf::hiShelf, fs, 3200.f, .6f, 9.5f); focus2.set (Svf::bell, fs, 9000.f, .5f, 2.f); }
         else if (mode == mids) { focusF.set (Svf::bell, fs, 1100.f, .45f, 9.5f); focus2.set (Svf::hiShelf, fs, 5000.f, .6f, -4.f); }
         else { focusF.set (Svf::bell, fs, 1000.f, 1.f, 0.f); focus2.set (Svf::bell, fs, 1000.f, 1.f, 0.f); }
@@ -70,7 +70,7 @@ public:
 
     void prepare (float rate, bool live)
     {
-        fs = rate; glide = coef (.004f, fs); look = live ? 0 : (int) (fs * .030f);
+        fs = rate; glide = coef (.004f, fs); look = live ? 0 : (int) (fs * .020f);
         for (auto& d : lead) d.prepare (look + 8);
         int n = 1; while (n < (int) (fs * .45f)) n <<= 1; hist.assign ((size_t) n, 0.f); lowb.assign ((size_t) n, 0.f); mask = n - 1;
         dec = std::max (1, (int) (fs / 12000.f + .5f)); dfs = fs / (float) dec; hopA = (int) (fs * .005f);
@@ -107,9 +107,9 @@ public:
         for (int i = 0; i < maxVoices; ++i)
         {
             auto& v = v_[i];
-            if ((v.wait -= dt * (.45f + 1.1f * s)) <= 0.f) { v.spot = v.walk.bi(); v.wait = .35f + 1.1f * v.walk.uni(); v.pace = 2.2f + 3.6f * v.walk.uni(); }
-            const float k = 1.f - std::exp (-dt * v.pace * (.45f + 1.1f * s)); v.mid1 += (v.spot - v.mid1) * k; v.at += (v.mid1 - v.at) * k;     // two easings: no sudden turns
-            const float pan = clamp (v.pan + (1.25f * v.at - v.pan) * std::pow (reach, .8f), -1.f, 1.f), a = (pan + 1.f) * .25f * pi;
+            if ((v.wait -= dt * (.54f + 1.32f * s)) <= 0.f) { v.spot = v.walk.bi(); v.wait = .35f + 1.1f * v.walk.uni(); v.pace = 2.2f + 3.6f * v.walk.uni(); }
+            const float k = 1.f - std::exp (-dt * v.pace * (.54f + 1.32f * s)); v.mid1 += (v.spot - v.mid1) * k; v.at += (v.mid1 - v.at) * k;     // two easings: no sudden turns
+            const float pan = clamp (v.pan + (1.5f * v.at - v.pan) * std::pow (reach, .8f), -1.f, 1.f), a = (pan + 1.f) * .25f * pi;
             v.glTo = std::cos (a) * 1.2f; v.gRTo = std::sin (a) * 1.2f; where[i].store (pan, std::memory_order_relaxed);
         }
     }
@@ -119,11 +119,11 @@ public:
     void control (bool on, int voices, float looseness, float blend)
     {
         const int n = on ? std::max (0, std::min (maxVoices, voices)) : 0;
-        loose = .35f + 1.0f * looseness;                                        // even "tight" is still a second take
+        loose = .35f + 1.2f * looseness;                                        // even "tight" is still a second take
         float pw = 0;
         for (int i = 0; i < maxVoices; ++i)
         {
-            const float g = i < n ? blend * 1.0f * std::pow ((float) n, -.31f) : 0.f; v_[i].want = g; pw += g * g;
+            const float g = i < n ? blend * 1.2f * std::pow ((float) n, -.31f) : 0.f; v_[i].want = g; pw += g * g;
         }
         roomAmt = n < 4 ? .05f : .08f + .014f * (float) n; trimWant = 1.f / std::sqrt (1.f + .45f * pw); active = n > 0;
     }

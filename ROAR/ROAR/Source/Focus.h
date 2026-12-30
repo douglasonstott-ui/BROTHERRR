@@ -15,13 +15,19 @@ namespace roar
 class FocusGrowl
 {
 public:
-    int latency() const { return N; }
+    int latency() const { return R; }                                          // the short synthesis window, not the analysis window
     std::atomic<float> mVoice { 0 }, mCut { 0 }, mBreath { 0 };
 
-    void prepare (float rate, int size)
+    // size: analysis window (sets the frequency resolution). tail: synthesis window (sets the delay).
+    void prepare (float rate, int size, int tail, int hopSize)
     {
-        fs = rate; N = size; hop = N / 4; K = N / 2 + 1; fft.prepare (N);
-        win.resize ((size_t) N); for (int i = 0; i < N; ++i) win[(size_t) i] = std::sqrt (.5f - .5f * std::cos (2.f * pi * (float) i / (float) N));
+        fs = rate; N = size; R = tail; hop = hopSize; K = N / 2 + 1; fft.prepare (N);
+        const int M = R / 2;
+        auto hann = [] (int i, int len) { return .5f - .5f * std::cos (2.f * pi * (float) i / (float) len); };
+        win.assign ((size_t) N, 0.f); syn.assign ((size_t) N, 0.f);
+        for (int i = 0; i < N; ++i) win[(size_t) i] = std::sqrt (i < N - M ? hann (i, 2 * (N - M)) : hann (i - (N - R), R));
+        for (int i = N - R; i < N; ++i) syn[(size_t) i] = i < N - M ? hann (i - (N - R), R) / win[(size_t) i] : win[(size_t) i];
+        ola = (float) hop / (float) M;                                          // overlapping frames add back to exactly 1
         z.resize ((size_t) N); ac.resize ((size_t) N);
         for (auto* v : { &P, &S, &lam, &pbar, &G, &prevA, &rev, &pr, &tmp, &curMin, &minAll }) v->assign ((size_t) K, 0.f);
         for (auto& v : hist) v.assign ((size_t) K, 0.f);
@@ -32,8 +38,8 @@ public:
     }
     void reset()
     {
-        for (int c = 0; c < 2; ++c) { in[c].assign ((size_t) N, 0.f); out[c].assign ((size_t) N, 0.f); }
-        pos = 0; fill = 0; frames = 0; sub = 0; subPos = 0; pastPos = 0;
+        for (int c = 0; c < 2; ++c) { in[c].assign ((size_t) N, 0.f); out[c].assign ((size_t) R, 0.f); }
+        opos = 0; pos = 0; fill = 0; frames = 0; sub = 0; subPos = 0; pastPos = 0;
         std::fill (lam.begin(), lam.end(), 0.f); std::fill (S.begin(), S.end(), 0.f); std::fill (rev.begin(), rev.end(), 0.f); std::fill (prevA.begin(), prevA.end(), 0.f);
         std::fill (G.begin(), G.end(), 1.f); std::fill (pbar.begin(), pbar.end(), .5f); std::fill (curMin.begin(), curMin.end(), 1e30f); std::fill (minAll.begin(), minAll.end(), 1e30f);
         for (auto& v : hist) std::fill (v.begin(), v.end(), 1e30f);
@@ -42,23 +48,24 @@ public:
         va = 0; breath = 0;
     }
 
-    void process (float* L, float* R, int n, float focus, float growl)
+    void process (float* L, float* Rr, int n, float focus, float growl)
     {
         for (int i = 0; i < n; ++i)
         {
-            in[0][(size_t) pos] = L[i]; in[1][(size_t) pos] = R[i];
-            L[i] = out[0][(size_t) pos]; R[i] = out[1][(size_t) pos];
-            out[0][(size_t) pos] = out[1][(size_t) pos] = 0.f;
-            pos = (pos + 1) % N;
+            in[0][(size_t) pos] = L[i]; in[1][(size_t) pos] = Rr[i];
+            L[i] = out[0][(size_t) opos]; Rr[i] = out[1][(size_t) opos];
+            out[0][(size_t) opos] = out[1][(size_t) opos] = 0.f;
+            if (++pos == N) pos = 0;
+            if (++opos == R) opos = 0;
             if (++fill == hop) { fill = 0; frame (focus, growl); }
         }
     }
 
 private:
-    float fs = 48000, ft = .01f, binHz = 23.4f; int N = 2048, hop = 512, K = 1025, pos = 0, fill = 0, frames = 0;
+    float fs = 48000, ft = .01f, binHz = 23.4f; int N = 2048, R = 1024, hop = 256, K = 1025, pos = 0, opos = 0, fill = 0, frames = 0; float ola = .5f;
     int sub = 0, subPos = 0, subLen = 50, pastPos = 0;
     static constexpr int nSub = 7, nPast = 16;
-    Fft fft; std::vector<float> win, P, S, lam, pbar, G, prevA, rev, pr, tmp, curMin, minAll, in[2], out[2];
+    Fft fft; std::vector<float> win, syn, P, S, lam, pbar, G, prevA, rev, pr, tmp, curMin, minAll, in[2], out[2];
     std::vector<float> hist[nSub], past[nPast]; std::vector<std::complex<float>> z, ac;
     float peakE = 0, voiceDb = -30, va = 0, breath = 0, f0 = 0, voiced = 0;
 
@@ -79,13 +86,13 @@ private:
         float E = 0;
         for (int k = 0; k < K; ++k) { P[(size_t) k] = .5f * (std::norm (z[(size_t) k]) + std::norm (z[(size_t) ((N - k) % N)])) * norm; E += P[(size_t) k]; }
         const bool silent = E < 1e-9f;                                          // stopped transport or edited silence teaches us nothing
-        if (! silent) { learnRoom (E); findPitch(); }
+        if (! silent) { learnRoom (E); if (focus > .0005f || growl != 0.f) findPitch(); }     // the room is always learned, so a knob acts at once
         gains (E, silent, focus, growl);
 
         for (int k = 0; k < K; ++k) { z[(size_t) k] *= G[(size_t) k]; if (k > 0 && k < N / 2) z[(size_t) (N - k)] *= G[(size_t) k]; }
         fft.run (z.data(), true);
-        const float g = .5f * norm;
-        for (int i = 0; i < N; ++i) { const int j = (pos + i) % N; out[0][(size_t) j] += z[(size_t) i].real() * win[(size_t) i] * g; out[1][(size_t) j] += z[(size_t) i].imag() * win[(size_t) i] * g; }
+        const float g = ola * norm;
+        for (int i = N - R, j = opos; i < N; ++i) { out[0][(size_t) j] += z[(size_t) i].real() * syn[(size_t) i] * g; out[1][(size_t) j] += z[(size_t) i].imag() * syn[(size_t) i] * g; if (++j == R) j = 0; }
     }
 
     void learnRoom (float E)
@@ -164,15 +171,15 @@ private:
         const float isB = (1.f - smooth (.25f, .6f, voiced)) * smooth (-52.f, -44.f, rel) * (1.f - smooth (-17.f, -10.f, rel)) * smooth (3.f, 6.f, snr)
                           * smooth (.3f, .5f, mid / all) * (1.f - smooth (.45f, .65f, hi / all));
         breath += (isB - breath) * coef (isB > breath ? .022f : .035f, 1.f / ft);
-        const float gB = toGain (breath * (growl < 0 ? growl * 32.f : growl * 10.f));
+        const float gB = toGain (breath * (growl < 0 ? growl * 38.4f : growl * 12.f));
 
         if (f <= .0005f)
         {
             for (int k = 0; k < K; ++k) { G[(size_t) k] = gB; prevA[(size_t) k] = P[(size_t) k]; }
             mCut = 0; mVoice = va; mBreath = breath; return;
         }
-        const float floorV = toGain (-17.f * f), floorP = toGain (-24.f * f - 46.f * f * f), fl = std::exp (std::log (floorP) + (std::log (floorV) - std::log (floorP)) * smooth (0.f, .5f, va));
-        const float dd = std::exp (-ft / .28f), rel1 = coef (.045f, 1.f / ft), sung = smooth (.25f, .8f, va), over = 1.f + .9f * f * (1.f - .9f * sung), tail = .10f * f * f * (1.f - .85f * sung);
+        const float floorV = toGain (-20.4f * f), floorP = toGain (-28.8f * f - 55.2f * f * f), fl = std::exp (std::log (floorP) + (std::log (floorV) - std::log (floorP)) * smooth (0.f, .5f, va));
+        const float dd = std::exp (-ft / .28f), rel1 = coef (.045f, 1.f / ft), sung = smooth (.25f, .8f, va), over = 1.f + 1.08f * f * (1.f - .9f * sung), tail = .12f * f * f * (1.f - .85f * sung);
         const float lnFl = std::log (fl);
         for (int k = 0; k < K; ++k)                                             // presence, eased across neighbours
         {

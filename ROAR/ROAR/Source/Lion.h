@@ -17,7 +17,17 @@ struct Lion
     struct Img { int w = 0, h = 0; std::vector<u32> px; };
 
     static constexpr int W = 1344, H = 756, BX = 500, BY = 320, EX = 520, EY = 236, STEP = 8;
-    static constexpr int GW = W / STEP + 2, GH = H / STEP + 2;
+
+    int width() const { return outW; } int height() const { return outH; }
+
+    // The picture is drawn at the size it is shown (never above the painting's own), so no pixel is worked out twice.
+    void setOutput (int wanted)
+    {
+        const int w = std::max (896, std::min (W, wanted)) / STEP * STEP;
+        if (w == outW && ! grid.empty()) return;
+        outW = w; outH = (w * H + W / 2) / W; GW = outW / STEP + 2; GH = outH / STEP + 2;
+        if (ready()) buildStatics();
+    }
 
     // Everything is driven by gain reduction. mouth follows each peak of the voice, glow and wind follow a little slower,
     // mean (brow, stare) follows the whole phrase.
@@ -29,14 +39,9 @@ struct Lion
         muzzle = std::move (muzzleI); eyes = std::move (eyesI);
         for (int i = 0; i < W * H; ++i) clean.px[(size_t) i] = (clean.px[(size_t) i] & 0xffffffu) | ((rim.px[(size_t) i] & 0xffu) << 24);
         canvas = clean.px;
-        mane.assign ((size_t) (GW * GH), 0.f);
-        for (int y = 0; y < GH; ++y) for (int x = 0; x < GW; ++x)
-        {
-            int sx = std::min (x, maneSmall.w - 1), sy = std::min (y, maneSmall.h - 1);
-            mane[(size_t) (y * GW + x)] = float (maneSmall.px[(size_t) (sy * maneSmall.w + sx)] & 0xffu) / 255.f;
-        }
-        buildStatics();
-        lastRoar = lastGlow = -10.f;
+        maneMap = std::move (maneSmall);
+        grid.clear(); setOutput (outW);
+        lastJaw = -1; lastGlow = -10.f; for (auto& c : jawCache) c.clear();
         uint32_t s = 77;
         for (auto& e : embers) { e.x = rnd (s) * W; e.y = rnd (s) * H; e.v = .4f + rnd (s); e.ph = rnd (s) * 6.28f; e.size = .7f + 1.5f * rnd (s) * rnd (s); }
     }
@@ -48,7 +53,6 @@ struct Lion
         dt = std::min (dt, .1f);
         phase += dt * (1.5f + 5.2f * p.wind);
         gustT += dt * (.5f + 1.7f * p.wind);
-        shake += dt * 71.f;
         for (auto& e : embers)
         {
             e.x += dt * e.v * (6.f + 520.f * p.wind * p.wind + 90.f * p.wind);
@@ -65,12 +69,12 @@ struct Lion
         const float gl = clamp01 (p.glow);
         const int amb = (int) (256.f * (.86f + .14f * std::min (1.f, gl * 2.f + p.mean * .5f)));
         const int rimG = (int) (gl * 215.f);
-        for (int gy = 0; gy < (H + STEP - 1) / STEP; ++gy)
-            for (int y = gy * STEP; y < std::min (H, (gy + 1) * STEP); ++y)
+        for (int gy = 0; gy < (outH + STEP - 1) / STEP; ++gy)
+            for (int y = gy * STEP; y < std::min (outH, (gy + 1) * STEP); ++y)
             {
                 const int fy = y - gy * STEP;
                 u32* d = dst + (size_t) y * (size_t) stride;
-                for (int gx = 0; gx < W / STEP; ++gx)
+                for (int gx = 0; gx < outW / STEP; ++gx)
                 {
                     const Node *a = &grid[(size_t) (gy * GW + gx)], *b = a + GW;
                     auto mix = [fy] (int u, int v) { return u + (v - u) * fy / STEP; };
@@ -114,18 +118,18 @@ private:
     struct Ember { float x, y, v, ph, size; };
     Img clean, jaw, mouth, fangs, muzzle, eyes;
     std::vector<u32> canvas;
+    Img maneMap; int outW = W, outH = H, GW = W / STEP + 2, GH = H / STEP + 2;
     std::vector<float> mane, rad, tx, ty, nz, nz2, brow, snout, bloom;
     std::vector<Node> grid;
     Ember embers[46] {};
-    float lastRoar = -10, lastGlow = -10, phase = 0, gustT = 0, shake = 0;
+    static constexpr int jawLevels = 73; std::vector<u32> jawCache[jawLevels]; int lastJaw = -1;
+    float lastGlow = -10, phase = 0, gustT = 0;
 
     static float clamp01 (float v) { return std::max (0.f, std::min (1.f, v)); }
     static float smooth (float a, float b, float v) { float t = clamp01 ((v - a) / (b - a)); return t * t * (3 - 2 * t); }
     static float rnd (uint32_t& s) { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return float (s & 0xffffff) / 16777216.f; }
     static float bump (float x, float y, float cx, float cy, float rx, float ry) { x = (x - cx) / rx; y = (y - cy) / ry; return std::exp (-(x * x + y * y)); }
 
-    static constexpr u32 m = 0x00ff00ffu;                                        // red+blue, or alpha+green, two channels at a time
-    static inline u32 lerp2 (u32 p, u32 q, u32 f) { return ((p * (256u - f) + q * f) >> 8) & m; }
     inline u32 shadePixel (int fx, int fy, int light, int amb, int rimG) const
     {
         fx = std::max (0, std::min (fx, ((W - 1) << 16) - 1)); fy = std::max (0, std::min (fy, ((H - 1) << 16) - 1));
@@ -147,6 +151,8 @@ private:
         const u32 rim = (u32) ((int) (d >> 24) * (255 - a) / 255) << 24;           // new skin does not inherit the old rim light
         return rim | ch (16) | ch (8) | ch (0);
     }
+    static constexpr u32 m = 0x00ff00ffu;                                        // red+blue, or alpha+green, two channels at a time
+    static inline u32 lerp2 (u32 p, u32 q, u32 f) { return ((p * (256u - f) + q * f) >> 8) & m; }
     static u32 columnSample (const Img& im, int x, float y)                       // vertical-only resample
     {
         if (y < 0 || y >= (float) (im.h - 1)) return 0;
@@ -154,6 +160,7 @@ private:
         const u32 p = im.px[(size_t) (i * im.w + x)], q = im.px[(size_t) ((i + 1) * im.w + x)];
         const int pa = (int) (p >> 24), qa = (int) (q >> 24);
         if (pa == 0 && qa == 0) return 0;
+        if ((pa & qa) == 255) return 0xff000000u | lerp2 (p & m, q & m, (u32) f) | (lerp2 ((p >> 8) & m, (q >> 8) & m, (u32) f) & 0xffu) << 8;
         const int wp = pa * (256 - f), wq = qa * f, w = std::max (1, wp + wq);
         auto ch = [&] (int sh) { return (u32) (((int) ((p >> sh) & 255) * (wp >> 4) + (int) ((q >> sh) & 255) * (wq >> 4)) / std::max (1, w >> 4)) << sh; };
         return (u32) (w >> 8) << 24 | (std::min (ch (16), 0xff0000u) & 0xff0000u) | (std::min (ch (8), 0xff00u) & 0xff00u) | std::min (ch (0), 0xffu);
@@ -165,6 +172,12 @@ private:
         const int i = (int) x, j = (int) y, u = (int) ((x - (float) i) * 256.f), v = (int) ((y - (float) j) * 256.f);
         const u32* p = im.px.data() + j * im.w + i; const u32 q[4] = { p[0], p[1], p[im.w], p[im.w + 1] };
         if (((q[0] | q[1] | q[2] | q[3]) >> 24) == 0) return 0;
+        if (((q[0] & q[1] & q[2] & q[3]) >> 24) == 255)                         // solid skin: no alpha arithmetic, no divisions
+        {
+            const u32 rb = lerp2 (lerp2 (q[0] & m, q[1] & m, (u32) u), lerp2 (q[2] & m, q[3] & m, (u32) u), (u32) v);
+            const u32 g = lerp2 (lerp2 ((q[0] >> 8) & m, (q[1] >> 8) & m, (u32) u), lerp2 ((q[2] >> 8) & m, (q[3] >> 8) & m, (u32) u), (u32) v);
+            return 0xff000000u | rb | (g & 0xffu) << 8;
+        }
         const int k[4] = { (256 - u) * (256 - v), u * (256 - v), (256 - u) * v, u * v }; int a = 0, R = 0, G = 0, B = 0;
         for (int n = 0; n < 4; ++n) { const int w = (k[n] >> 6) * (int) (q[n] >> 24) >> 4; a += w; R += w * (int) ((q[n] >> 16) & 255); G += w * (int) ((q[n] >> 8) & 255); B += w * (int) (q[n] & 255); }
         if (a <= 0) return 0;
@@ -173,9 +186,20 @@ private:
 
     void updateCanvas (float roar, float glow)
     {
-        if (std::abs (roar - lastRoar) > .0015f)
+        // 73 jaw positions, each drawn the first time it is needed and copied from then on
+        const int level = (int) (clamp01 (roar) * (float) (jawLevels - 1) + .5f);
+        if (level != lastJaw)
         {
-            lastRoar = roar;
+            lastJaw = level; lastGlow = -10.f;
+            auto& kept = jawCache[level];
+            const int cw = jaw.w, ch = jaw.h;
+            if (! kept.empty())
+            {
+                for (int y = 0; y < ch; ++y) std::memcpy (canvas.data() + (size_t) ((y + BY) * W + BX), kept.data() + (size_t) (y * cw), (size_t) cw * 4);
+            }
+            else
+            {
+            roar = (float) level / (float) (jawLevels - 1);
             // The painting itself is the 82 % pose. Below it the jaw shuts, above it the jaw drops further.
             const float D = roar < .82f ? -152.f * std::pow (1.f - roar / .82f, 1.12f) : 30.f * (roar - .82f) / .18f;
             const float s = std::max (.02f, (150.f + D) / 150.f), lip = 612.f + D, shut = clamp01 (-D / 152.f), fangLift = 46.f * shut;
@@ -194,8 +218,8 @@ private:
                 const float rim = std::min (gx - (float) BX, (float) (BX + jaw.w) - gx) / 18.f;            // never end on a hard edge
                 return rim >= 1.f ? c : (c & 0xffffffu) | (u32) (float (c >> 24) * std::max (0.f, rim)) << 24;
             };
-            for (int x = 0; x < bw; ++x)
-                for (int y = 0; y < bh; ++y)
+            for (int y = 0; y < bh; ++y)
+                for (int x = 0; x < bw; ++x)
                 {
                     const float gx = (float) (x + BX), gy = (float) (y + BY);
                     u32 c = clean.px[(size_t) ((y + BY) * W + x + BX)];
@@ -212,7 +236,9 @@ private:
                     c = over (c, muzzle.px[(size_t) (y * bw + x)]);
                     canvas[(size_t) ((y + BY) * W + x + BX)] = c;
                 }
-            lastGlow = -10.f;
+            kept.resize ((size_t) (cw * ch));
+            for (int y = 0; y < ch; ++y) std::memcpy (kept.data() + (size_t) (y * cw), canvas.data() + (size_t) ((y + BY) * W + BX), (size_t) cw * 4);
+            }
         }
         if (std::abs (glow - lastGlow) > .004f)
         {
@@ -235,13 +261,19 @@ private:
     void buildStatics()
     {
         const size_t n = (size_t) (GW * GH);
+        mane.assign (n, 0.f); const float k = (float) W / (float) outW;
         for (auto* v : { &rad, &tx, &ty, &nz, &nz2, &brow, &snout, &bloom }) v->assign (n, 0.f);
         grid.assign (n, {});
         for (int y = 0; y < GH; ++y) for (int x = 0; x < GW; ++x)
         {
             const size_t i = (size_t) (y * GW + x);
-            const float X = (float) (x * STEP), Y = (float) (y * STEP), dx = X - 667.f, dy = (Y - 320.f) * 1.1f, r = std::sqrt (dx * dx + dy * dy) + 1.f;
+            const float X = (float) (x * STEP) * k, Y = (float) (y * STEP) * k, dx = X - 667.f, dy = (Y - 320.f) * 1.1f, r = std::sqrt (dx * dx + dy * dy) + 1.f;
             const float th = std::atan2 (dy, dx);
+            {
+                const float u = std::min (X / 8.f, (float) maneMap.w - 1.001f), v = std::min (Y / 8.f, (float) maneMap.h - 1.001f); const int iu = (int) u, iv = (int) v; const float fu = u - (float) iu, fv = v - (float) iv;
+                auto at = [&] (int p, int q) { return (float) (maneMap.px[(size_t) (q * maneMap.w + p)] & 0xffu) / 255.f; };
+                mane[i] = (at (iu, iv) * (1 - fu) + at (iu + 1, iv) * fu) * (1 - fv) + (at (iu, iv + 1) * (1 - fu) + at (iu + 1, iv + 1) * fu) * fv;
+            }
             rad[i] = r; tx[i] = -dy / r; ty[i] = dx / r;                            // across the strand
             nz[i] = noise1 (th * 5.f + 40.f + r * .0015f) * 1.6f + noise1 (th * 11.f + 90.f) * .55f; // each lock has its own timing
             nz2[i] = noise1 (th * 10.f + 7.f);
@@ -256,14 +288,13 @@ private:
     void updateGrid (const Pose& p)
     {
         const float q = clamp01 (1.f - p.mean / .82f), e = clamp01 ((p.mean - .82f) / .18f), mq = clamp01 (1.f - p.mouth / .82f), me = clamp01 ((p.mouth - .82f) / .18f), w = clamp01 (p.wind), g = clamp01 (p.glow);
-        const float zoom = 1.f - .016f * p.mean - .008f * p.mouth;
-        const float tremX = e * w * 1.5f * std::sin (shake), tremY = e * w * 1.2f * std::sin (shake * 1.31f + 1.f);
+        const float zoom = 1.f - .016f * p.mean;
         const float flick = .93f + .07f * std::sin (gustT * 9.f) * std::sin (gustT * 5.3f + 1.f);
         const float amp = 24.f * std::pow (w, .8f), lean = 29.f * w * w + 7.f * w;
         for (int y = 0; y < GH; ++y) for (int x = 0; x < GW; ++x)
         {
             const size_t i = (size_t) (y * GW + x);
-            const float X = (float) (x * STEP), Y = (float) (y * STEP);
+            const float k = (float) W / (float) outW, X = (float) (x * STEP) * k, Y = (float) (y * STEP) * k;
             float dx = 0, dy = 0;
             const float m = mane[i];
             if (m > .003f && w > 0.f)
@@ -276,8 +307,6 @@ private:
                 dy = reach * (amp * wave * ty[i] - lean * .26f * gust);
             }
             dy += brow[i] * (-8.f * q + 5.5f * e) + snout[i] * (6.f * mq - 6.f * me);
-            const float face = 1.f - m;
-            dx += tremX * face; dy += tremY * face;
             const float sx = 667.f + (X - 667.f) * zoom - dx, sy = 380.f + (Y - 380.f) * zoom - dy;
             float light = bloom[i] * (.25f * g + .75f * g * g) * flick;
             if (g > .25f && Y > 90 && Y < 330)                                      // light torn off the eyes by the wind
@@ -299,12 +328,13 @@ private:
         for (const auto& e : embers)
         {
             const float tw = level * (.55f + .45f * std::sin (e.ph + gustT * 6.f * e.v));
-            const int r = (int) (e.size * 2.f) + 1, cx = (int) e.x, cy = (int) e.y;
-            for (int y = std::max (0, cy - r); y <= std::min (H - 1, cy + r); ++y)
-                for (int x = std::max (0, cx - 2 * r); x <= std::min (W - 1, cx + 2 * r); ++x)
+            const float z = (float) outW / (float) W, ex = e.x * z, ey = e.y * z, size = e.size * z;
+            const int r = (int) (size * 2.f) + 1, cx = (int) ex, cy = (int) ey;
+            for (int y = std::max (0, cy - r); y <= std::min (outH - 1, cy + r); ++y)
+                for (int x = std::max (0, cx - 2 * r); x <= std::min (outW - 1, cx + 2 * r); ++x)
                 {
-                    const float ddx = ((float) x - e.x) * .6f, ddy = (float) y - e.y + ((float) x - e.x) * .2f;
-                    const float f = tw * std::exp (-(ddx * ddx + ddy * ddy) / (e.size * e.size));
+                    const float ddx = ((float) x - ex) * .6f, ddy = (float) y - ey + ((float) x - ex) * .2f;
+                    const float f = tw * std::exp (-(ddx * ddx + ddy * ddy) / (size * size));
                     if (f < .02f) continue;
                     u32& d = dst[(size_t) y * (size_t) stride + (size_t) x];
                     const int R = std::min (255, (int) ((d >> 16) & 255) + (int) (f * 255)), G = std::min (255, (int) ((d >> 8) & 255) + (int) (f * 142)), B = std::min (255, (int) (d & 255) + (int) (f * 84));
