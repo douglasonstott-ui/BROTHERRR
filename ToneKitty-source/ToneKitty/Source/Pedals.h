@@ -5,6 +5,9 @@
 #include <atomic>
 namespace tk {
 enum PedalId { pGate, pComp, pWah, pScreamer, pKlown, pBlues, pOcduh, pPrecise, pRat, pTorsion, pMeddle, pMuffin, pFarce, pEq, pPhase, pChorus, pFlange, pCopy, pTime, pVerb, pWhammy, pMeow, kNumPedals };
+// Where a pedal belongs: things that must hear a clean string first, then dirt from mild to wild, EQ, gate, swirly stuff, echoes, reverb last
+inline int chainRank (int t) { switch (t) { case pWhammy: return 0; case pMeow: return 1; case pWah: return 2; case pComp: return 3; case pFarce: return 4; case pKlown: case pBlues: case pOcduh: case pScreamer: case pPrecise: return 5; case pRat: case pTorsion: case pMeddle: case pMuffin: return 6; case pEq: return 7; case pGate: return 8; case pPhase: return 9; case pFlange: return 10; case pChorus: return 11; case pCopy: case pTime: return 12; case pVerb: return 13; default: return 14; } }
+inline bool afterAmp (int t) { return t == pChorus || t == pCopy || t == pTime || t == pVerb; }
 struct Line { std::vector<float> b; int w = 0, mask = 0; void size (int n) { int s = 1; while (s < n + 8) s <<= 1; b.assign ((size_t) s, 0.0f); mask = s - 1; w = 0; } void clear() { std::fill (b.begin(), b.end(), 0.0f); } inline void push (float x) { b[(size_t) w] = x; w = (w + 1) & mask; }
     inline float at (float d) const { const int i = (int) d; const float f = d - (float) i; const auto g = [&] (int k) { return b[(size_t) ((w - 1 - k) & mask)]; }; const float a = g (i - 1 < 0 ? 0 : i - 1), y0 = g (i), y1 = g (i + 1), y2 = g (i + 2); const float c1 = 0.5f * (y1 - a), c2 = a - 2.5f * y0 + 2.0f * y1 - 0.5f * y2, c3 = 0.5f * (y2 - a) + 1.5f * (y0 - y1); return ((c3 * f + c2) * f + c1) * f + y0; } };
 
@@ -22,7 +25,8 @@ public:
     void offer (PedNets* n) { delete fresh.exchange (n); } int loadedFor() const { return have.load(); }
     ~Pedal() { delete fresh.load(); delete junk.load(); }
     void collect() { delete junk.exchange (nullptr); }
-    void process (float* L, float* R, int n) {
+    int meows = 0; float keyed = 0;
+    void process (float* L, float* R, int n, const float* key = nullptr) { // key: the clean guitar, for pedals that react to your picking
         const bool swap = fresh.load() != nullptr && junk.load() == nullptr; if (swap && xf.v < 1.0e-3f) { junk = nets.release(); nets.reset (fresh.exchange (nullptr)); have = nets ? nets->type : -1; dirty = true; }
         if (idle() && type == want) return;
         if (want != type && xf.v < 1.0e-3f) { type = want; clear(); dirty = true; }
@@ -32,7 +36,7 @@ public:
         if (R == nullptr && nets && nets->type == type) { nets->set (p[driveKnob (type)]); if (nets->now() != snapNow) { snapNow = nets->now(); update(); }
             for (int q = 0; q < n;) { const int m = std::min (PedNets::B, n - q); float w[PedNets::B]; std::memcpy (w, L + q, sizeof (float) * (size_t) m); nets->run (w, m); for (int i = 0; i < m; ++i) { xf.next(); const float k = type == pPrecise && p[3] > .02f ? gate (L[q + i], 1.0f) : 1.0f; const float v = cT[2] (cT[1] (cT[0] (w[i]))) * lvl.next() * k; L[q + i] += xf.v * (v - L[q + i]); } q += m; }
             if (xf.t < 0.5f && xf.v < 1.0e-3f) xf.v = 0; return; }
-        for (int i = 0; i < n; ++i) { float l = L[i], r = R != nullptr ? R[i] : l; const float dl_ = l, dr_ = r; tick (l, r, R != nullptr); xf.next(); L[i] = dl_ + xf.v * (l - dl_); if (R != nullptr) R[i] = dr_ + xf.v * (r - dr_); }
+        for (int i = 0; i < n; ++i) { float l = L[i], r = R != nullptr ? R[i] : l; const float dl_ = l, dr_ = r; keyed = key != nullptr ? key[i] : l; tick (l, r, R != nullptr); xf.next(); L[i] = dl_ + xf.v * (l - dl_); if (R != nullptr) R[i] = dr_ + xf.v * (r - dr_); }
         if (xf.t < 0.5f && xf.v < 1.0e-3f) xf.v = 0;
     }
     static int driveKnob (int t) { return t == pTorsion || t == pMuffin ? 2 : t == pMeddle ? 3 : t == pFarce ? 1 : 0; }
@@ -40,7 +44,7 @@ public:
 private:
     std::atomic<PedNets*> fresh { nullptr }, junk { nullptr }; std::unique_ptr<PedNets> nets; std::atomic<int> have { -1 }; Biquad cT[3]; int snapNow = -1; // tone controls around a captured pedal, neutral where it was captured
     static inline float hard (float x, float k = 0.12f) { const float a = std::abs (x); if (a < 1.0f - k) return x; const float t = (a - (1.0f - k)) / (2.0f * k); const float y = t >= 1.0f ? 1.0f : (1.0f - k) + 2.0f * k * (t - 0.5f * t * t); return x < 0 ? -y : y; }
-    void clear() { for (auto& f : f_) f = Biquad(); ps.reset(); mt = 9; me1 = me2 = 0; mlast = 100000; cnt = 0; for (auto& o : o_) o.reset(); os.reset(); env = env2 = 0; ph = 0; for (auto& d : dl) d.clear(); fb[0] = fb[1] = 0; for (auto& a : apz) a = 0; snap = true; if (type == pVerb) initVerb(); }
+    void clear() { for (auto& f : f_) f = Biquad(); ps.reset(); mt = 1; me1 = mk = h1 = h2 = 0; clickHp = Biquad(); dirty = true; since = 1 << 20; armed = true; pend = false; for (float& v : mdb) v = -120; cnt = 0; for (auto& o : o_) o.reset(); os.reset(); env = env2 = 0; ph = 0; for (auto& d : dl) d.clear(); fb[0] = fb[1] = 0; for (auto& a : apz) a = 0; snap = true; if (type == pVerb) initVerb(); }
     void update() {
         const double of = fs * 4; const float q0 = p[0], q1 = p[1], q2 = p[2], q3 = p[3], q4 = p[4]; const auto lev = [] (float v, float mx) { return v < 0.01f ? 0.0f : db ((v - 0.5f) * 2.0f * mx); };
         switch (type) {
@@ -65,7 +69,7 @@ private:
             case pTime: sm[0].t = synced ((float) fs * (0.05f + 0.95f * q0 * q0 + 0.1f * q0 * (1 - q0))); sm[1].t = q1 * 0.97f; sm[2].t = q2; amt = q4; for (int c = 0; c < 2; ++c) { f_[(size_t) c].lp (fs, 900 * std::pow (16.0, q3), 0.6); f_[(size_t) (2 + c)].hp (fs, 110); } lvl.t = 1; break;
             case pVerb: decay = q0; sm[2].t = q3; amt = q4; sm[0].t = (float) fs * (0.001f + 0.15f * q1); { const double fc = 1500 * std::pow (9.0, q2); for (auto& d : damp) d.set (fs, fc); } { static const float ms[8] = { 37.1f, 43.7f, 52.3f, 61.9f, 71.3f, 83.9f, 97.1f, 109.7f }; const float rt = 0.5f * std::pow (24.0f, decay); for (int i = 0; i < 8; ++i) fg[i] = std::pow (10.0f, -3.0f * ms[i] * 0.001f / rt); } lvl.t = 1; break;
             case pWhammy: { const auto& m = whamModes()[whamIndex (q1)]; ps.setMode (q2 > .5f); ps.setSemis (m.heel + (m.toe - m.heel) * q0); amt = m.dry ? .80f : 0.f; lvl.t = m.dry ? .80f : 1.f; break; }
-            case pMeow: ps.setMode (false); amt = 1.0f / (float) (fs * (0.22 + 1.3 * q1 * q1)); rate = .82f + .95f * q2; decay = q3; mixv = q4; thr = .05f * std::pow (.06f, q0); o_[0].set (of, 130); o_[1].set (of, 5200); lvl.t = 1; break;
+            case pMeow: ps.setMode (false); amt = 1.0f / (float) (fs * (0.34 + 1.2 * std::pow (q1, 1.6))); need = 9.0f - 5.5f * q0; hz = 3.4f - 1.5f * q0; clickHp.hp (fs, 2200, .7); kA = (float) (1 - std::exp (-1 / (fs * .0015))); kR = (float) (1 - std::exp (-1 / (fs * .06))); rate = .82f + .95f * q2; decay = q3; mixv = q4; thr = .05f * std::pow (.06f, q0); o_[0].set (of, 130); o_[1].set (of, 5200); lvl.t = 1; break;
             default: break;
         }
         if (nets && nets->type == type) { for (auto& b : cT) { b.b0 = 1; b.b1 = b.b2 = b.a1 = b.a2 = 0; } const auto l12 = [] (float v) { return v < .01f ? 0.0f : db ((v - .5f) * 24); };
@@ -107,16 +111,21 @@ private:
             case pTime: { const float d = sm[0].next(), f = sm[1].next(), m = sm[2].next(); const float a = dl[0].at (d), b = dl[1].at (d * (1.0f + (st ? 0.0f : 0.0f))); const float wa = f_[2] (f_[0] (a)), wb = f_[3] (f_[1] (b)); const float sp = st ? amt : 0.0f, in = st ? 0.5f * (l + r) : l; dl[0].push (in + f * (wa * (1 - sp) + wb * sp)); dl[1].push (in * (1 - sp) + f * (wb * (1 - sp) + wa * sp)); l += m * wa; r += m * wb; if (! st) r = l; return; }
             case pVerb: verb (l, r, st); return;
             case pWhammy: { const float wet = ps.process (x); l = wet * lvl.v + x * amt; break; }
-            case pMeow: l = meow (x); break;
+            case pMeow: l = meow (x, keyed); break;
             default: return;
         }
         r = l;
     }
-    // m - ee - ow: three vocal formants swept along the mouth shape of a meow, restarted by every pick attack
-    Shifter ps; float mt = 9, me1 = 0, me2 = 0, mg = 0; int mlast = 0; float fg3[3] { 1, .3f, .2f }, ft3[3] { 1, .3f, .2f };
-    float meow (float x) {
-        const float a = std::abs (x); me1 += (a - me1) * (a > me1 ? .03f : .0006f); me2 += (a - me2) * .0009f; ++mlast; if (me1 > thr && me1 > me2 * 1.7f && mlast > (int) (fs * .09)) { mt = 0; mlast = 0; } mt = std::min (1.0f, mt + amt);
-        if (++cnt % 16 == 0) { struct K { float t, f1, f2, f3, g2, g3, g, b; }; static const K k[6] = { { 0, 250, 950, 2100, .10f, .04f, .55f, -.4f }, { .13f, 310, 2350, 3100, .75f, .5f, 1.1f, .35f }, { .34f, 760, 1750, 2700, .85f, .42f, 1.15f, 1.f }, { .55f, 840, 1250, 2550, .75f, .25f, 1.0f, .55f }, { .80f, 480, 820, 2300, .5f, .10f, .85f, -.35f }, { 1.f, 310, 680, 2150, .30f, .05f, .62f, -1.f } };
+    // m - ee - ow: three vocal formants swept along the mouth shape of a meow. It listens to the clean guitar (key), whatever pedals come before it.
+    // A pick starts a meow, and a meow that has started always gets finished: picks that land in the middle wait their turn. Held notes stretch the "ow".
+    Shifter ps; float mt = 9, me1 = 0, mk = 0, need = 6, mdb[128] {}; int mw = 0; bool armed = true, pend = false; float fg3[3] { 1, .3f, .2f }, ft3[3] { 1, .3f, .2f }; float kA = .01f, kR = .0003f, hz = 0, h1 = 0, h2 = 0; int since = 0; Biquad clickHp;
+    float meow (float x, float key) {
+        const float a = std::abs (x), ak = std::abs (key); me1 += (a - me1) * (a > me1 ? .03f : .0006f); mk += (ak - mk) * (ak > mk ? kA : kR); ++since; const float hf = std::abs (clickHp (key)); h1 += (hf - h1) * (hf > h1 ? .2f : .004f); h2 += (h1 - h2) * .0012f; const bool click = h1 > h2 * hz && h1 > thr * .04f && since > (int) (fs * .11); if (click && mk > thr) { since = 0; pend = true; } // the snap of the pick, for notes picked over ringing strings
+        const bool stretch = mt > .34f && mt < .74f && ! pend && mk > thr * 2; mt = std::min (1.0f, mt + amt * (stretch ? .45f : 1.0f));
+        if (++cnt % 16 == 0) {
+            const float now = todb (mk + 1e-6f); float low = now; for (float v : mdb) low = std::min (low, v); mdb[mw = (mw + 1) & 127] = now; const float up = now - low; // how far the level jumped within the last 40 ms
+            if (up < need * .45f) armed = true; if (armed && up > need && mk > thr) { armed = false; if (since > (int) (fs * .11)) pend = true; } if (mk < thr * .5f) pend = false; if (pend && mt >= .93f) { mt = 0; pend = false; since = 0; ++meows; }
+            struct K { float t, f1, f2, f3, g2, g3, g, b; }; static const K k[6] = { { 0, 250, 950, 2100, .10f, .04f, .14f, -.4f }, { .12f, 310, 2350, 3100, .80f, .5f, 1.1f, .35f }, { .34f, 760, 1750, 2700, .85f, .42f, 1.2f, 1.f }, { .55f, 840, 1250, 2550, .75f, .25f, 1.05f, .55f }, { .80f, 480, 820, 2300, .5f, .10f, .75f, -.35f }, { 1.f, 290, 640, 2150, .25f, .04f, .12f, -1.f } };
             int i = 0; while (i < 4 && mt > k[i + 1].t) ++i; float u = clamp01 ((mt - k[i].t) / (k[i + 1].t - k[i].t)); u = u * u * (3 - 2 * u); const auto L = [&] (float K::* m) { return k[i].*m + (k[i + 1].*m - k[i].*m) * u; };
             f_[0].bp (fs, L (&K::f1) * rate, 4.5); f_[1].bp (fs, L (&K::f2) * rate, 8.5); f_[2].bp (fs, L (&K::f3) * rate, 9.5); ft3[0] = L (&K::g); ft3[1] = ft3[0] * L (&K::g2); ft3[2] = ft3[0] * L (&K::g3); ps.setSemis (L (&K::b) * 3.2f * decay); }
         for (int i = 0; i < 3; ++i) fg3[i] += .004f * (ft3[i] - fg3[i]); const float y = ps.process (x); const float d = os.run (y, [this] (float v) { return o_[1].lp (sat (o_[0].hp (v) * 7.0f)); }) * std::min (1.0f, me1 * 5.0f + .02f);

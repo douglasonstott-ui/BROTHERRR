@@ -8,13 +8,19 @@
 3. Open the **Actions** tab and wait for the green tick.
 4. Open the finished run and download **ToneKitty-Windows**. Follow `INSTALL.txt` inside.
 
-## Real NAM captures
-Pick an amp, press **Load NAM** (or drop a `.nam` file on the window). That capture then lives in that amp until you remove it. Both A2 and older A1 files work. The amp knobs still work: Gain drives the capture, tone knobs EQ it, Master sets level. If a capture already includes a cab, turn the cab off on the Cabs page.
-Captures: tone3000.com
+## Getting top-rated captures of the real gear
+The most downloaded captures live on TONE3000. Their makers let you use them freely, but only the maker may pass the files on, so they can't be built into ToneKitty. (Please don't upload downloaded captures to a public GitHub repository either.) Instead:
+
+1. Pick an amp and press **Captures** (for a drive pedal: right-click it).
+2. **Get captures of the real one** lists hand-picked pages for that amp, or opens the whole list with the most downloaded first. TONE3000 needs a free account to download.
+3. Download what you like. ToneKitty watches your Downloads folder for 15 minutes and loads new captures, or zips of them, into that amp by itself.
+
+**A pack recorded at several gain settings becomes a whole amp.** ToneKitty reads the gain setting from the file names ("GAIN 3", "Gain 7.5", "MAX"), so turning GAIN walks through real recordings. If the pack holds more than one channel (say RED - MODERN and ORANGE - VINTAGE), you choose under **Captures** which one is the normal channel and which is the boost or lead switch. For the Rectifur, start with the *Dual Rectifier Rev G 1998 full gain pack*.
+
+You can also load or drop `.nam` files and `.zip` packs yourself. A2 and older A1 files both work. If a capture already includes a speaker, ToneKitty notices and keeps its own cab off for that amp; untick that under **Captures** if it guessed wrong. Captures are copied into ToneKitty's own folder, so you can clean out Downloads.
 
 ## The knobs up top
-- **GATE** listens to your clean guitar and closes before and after the amp. Fully left is off.
-- **NOISE** learns the exact noise coming down your cable (USB whine, graphics card buzz, monitor hash, mains hum) while you are not playing. With only noise there it goes fully silent; when you play it opens instantly and turns the noise down between the notes. The dot is green once it knows your noise. To teach it straight away: **...** menu, **Learn my noise**, hands off the strings for 2 seconds. It remembers between sessions. If your noise changes a lot (new cable, other USB port), learn again.
+- **GATE** is the one noise control. It listens to your clean guitar and closes before and after the amp, so with the strings muted you get silence even with loud interference. To set it automatically: **...** menu, **Set my gate**, hands off the strings for 3 seconds. Your setting stays put when you change presets (you can switch that off in the same menu). Fully left is off.
 - Delay and reverb always run after the gate, in any slot, so their tails ring out.
 - **TUNE** transposes chords and single notes up to 12 semitones either way.
 - **DOUBLE** adds a second take on the other side.
@@ -32,7 +38,7 @@ These run real captures of real hardware. At each capture's own setting you hear
 | Meowshall Purrplexi 100 | Marshall Super Lead 1959 | Magnatone Super Fifty-Nine (plexi circuit), Tim R |
 | Meowshall JCM-9 Lives | Marshall JCM800 2203 | Marshall JVM crunch and OD1, Phillipe P |
 | Pawx AC Purrty | Vox AC30 Top Boost | Vox AC15, Phillipe P |
-| Mewsa Boopie Dual Rectifur | Mesa/Boogie Dual Rectifier | Mesa Mini Rectifier, GuitarML |
+| Mewsa Boopie Dual Rectifur | Mesa/Boogie Dual Rectifier | Mesa Mini Rectifier, GuitarML, corrected for the missing speaker load |
 | Mewsa Boopie Mark IIC Purr | Mesa/Boogie Mark IIC+ | Mesa Mark IIB and Mark IIC+, GuitarML |
 | Purrvey Fifty-One Fuzzy | Peavey 5150 | Peavey 5150 block letter, Helga B; 5150 II, Tim R |
 | Soldameow Slow Blink 100 | Soldano SLO-100 | Jet City (Soldano design), Tim R |
@@ -52,7 +58,9 @@ These run real captures of real hardware. At each capture's own setting you hear
 | KSPurr Furious Ceres | KSR Ceres | KSR Ceres, Jason Z |
 | ToneKitty The Djentlecat | original djent amp | Yerasov Meshuggah, Roman A |
 
-No shareable capture exists for the VH4 or the DR103, so those two start from the closest relative and are voiced towards the real thing. For any amp marked otherwise, a capture you load yourself (**Load NAM**) will always beat my stand-in.
+The Mini Rectifier was recorded straight off the amp with no speaker connected, which hides the big low end and sharp top a Rectifier gets from its cab. Those are put back, more so on the MODERN switch. It is still a stand-in for the bigger amps: for the real thing, load the pack mentioned above.
+
+No shareable capture exists for the VH4 or the DR103, so those two start from the closest relative and are voiced towards the real thing. For any amp marked otherwise, a capture you load yourself (**Captures** button) will always beat my stand-in.
 
 The amp shelf is sorted by how much dirt an amp makes:
 - **Clean**: Twin Reverpurr, Mewluxe Purrverb, Dr. Paw 103, Jazz Chorpuss 120
@@ -105,7 +113,11 @@ The Djentlecat extras: **Tight** (low cut before the gain), **Chug** (tuned thum
 
 Drive pedals with a **REAL CAPTURE** tag run captures of the real pedal: Tabby Screamer (TS Mini at drive 0 and 5, Tudor N), Catnaur (Klon-type at gain 6 and max, Keith B), Pawcision Drive (Tudor N), RAT Catcher (GuitarML), Dis-Paw-tion (DS-1 at gain 6 and max, Keith B), Heavy Mewtal (HM-2 at three settings, Peter N), Big Fluff (Little Big Muff, GuitarML). The Mews Driver, O.C. Kitty and Furr Face are circuit models, because no freely shareable captures of those turned up.
 
-**Your own pedal captures:** right-click any drive pedal, or drop `.nam` files on it. Pick up to 8 settings of the same pedal at once and DRIVE moves between them. If the file names say the gain (like `gain 6` or `drive@3`), each lands at that spot on the knob; otherwise they are spread from cleanest to dirtiest. Level and Tone keep working. Tone3000 has large sets for the OCD, Blues Driver, Fuzz Face and more.
+**Your own pedal captures:** right-click any drive pedal to get or load captures, or drop `.nam` files or a `.zip` on it. Pick up to 8 settings of the same pedal at once and DRIVE moves between them. If the file names say the gain (like `gain 6` or `drive@3`), each lands at that spot on the knob; otherwise they are spread from cleanest to dirtiest. Level and Tone keep working. Tone3000 has large sets for the OCD, Blues Driver, Fuzz Face and more.
+
+**Pedal order:** a pedal you add drops into its usual place by itself: Whammeow and Meowdulator first (they need to hear a clean string), then wah, compressor, fuzz, overdrive, distortion, EQ, gate, phaser and flanger. Chorus, delay and reverb go after the amp. All presets follow that order too. Drag pedals anywhere you like afterwards; **...** menu, **Sort my pedals into the usual order** puts them back.
+
+**Meowdulator:** pick a note or chord and let it ring for one full meow; holding on stretches the "ow". Fast picking gives one finished meow after another. SENS sets how hard you have to pick, LENGTH how long a meow takes, KITTEN how small the cat is, BEND how much the pitch slides. It always listens to your clean guitar, wherever you put it.
 
 ## Cabs
 | ToneKitty | Inspired by |
@@ -137,7 +149,7 @@ Drive pedals with a **REAL CAPTURE** tag run captures of the real pedal: Tabby S
 | ToneKitty Big Dog 2x15 | original: Lulu-sized 2x15 (bass) |
 
 ## The kitties
-They live around whatever gear is on screen, dance and mosh when you play, stop when you stop, and fall over and glare if you clip. Play for about two and a half minutes without a long break and everyone joins one big circle pit around the amp. There is exactly one Bobbi, one Lulu and one big stinky grey cat nobody wants to stand next to. The **...** menu sets how many kitties show up (A few, Just right, Full pile). Click one to boop it.
+They live around whatever gear is on screen, dance and mosh when you play, stop when you stop, and fall over and glare if you clip. Play for about two and a half minutes without a long break and everyone joins one big circle pit around the amp. There is exactly one Bobbi, one Lulu and one stinky grey cat nobody wants to stand next to. When Lulu gets bored she chases her own tail until she is too dizzy to stand. After a full minute of silence the whole gang falls asleep, each in its own way, and your next note scares them all awake. The **...** menu sets how many kitties show up (A few, Just right, Full pile). Click one to boop it.
 
 ## Mics
 The cabs are built from recordings of real speakers with the mic at the cap, 5 cm out and 12 cm out. Dragging a mic from the centre towards the edge gets darker and warmer, and so does backing it away with Distance.

@@ -1,7 +1,7 @@
 #pragma once
 #include "Dsp.h"
 namespace tk {
-constexpr int kEq = 10; constexpr int kAmps = 30, kDjent = 24, kIron = 18, kBass = 25; // 25..29 are the bass amps
+constexpr int kEq = 10; constexpr int kAmps = 30, kDjent = 24, kIron = 18, kBass = 25, kRect = 6; // 25..29 are the bass amps
 inline const double* eqHz() { static const double f[kEq] = { 65, 125, 240, 430, 750, 1300, 2200, 3700, 6000, 9500 }; return f; }
 struct AmpSpec {
     const char* id; ToneStack::Parts parts; double midFix; bool stackLast; int stages; float inDb, gainDb, stageDb; float bias[5]; float shift; double tightHz; double hpHz[5], lpHz[5];
