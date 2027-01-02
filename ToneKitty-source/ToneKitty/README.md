@@ -17,6 +17,8 @@ The most downloaded captures live on TONE3000. Their makers let you use them fre
 
 **A pack recorded at several gain settings becomes a whole amp.** ToneKitty reads the gain setting from the file names ("GAIN 3", "Gain 7.5", "MAX"), so turning GAIN walks through real recordings. If the pack holds more than one channel (say RED - MODERN and ORANGE - VINTAGE), you choose under **Captures** which one is the normal channel and which is the boost or lead switch. For the Rectifur, start with the *Dual Rectifier Rev G 1998 full gain pack*.
 
+**Cabs:** press **Load IR** on the Cabs tab to get impulse responses of the real cab the same way. Packs are kept per cab, and you switch between them in that menu.
+
 You can also load or drop `.nam` files and `.zip` packs yourself. A2 and older A1 files both work. If a capture already includes a speaker, ToneKitty notices and keeps its own cab off for that amp; untick that under **Captures** if it guessed wrong. Captures are copied into ToneKitty's own folder, so you can clean out Downloads.
 
 ## The knobs up top
@@ -111,7 +113,7 @@ The Djentlecat extras: **Tight** (low cut before the gain), **Chug** (tuned thum
 | DigiKitty Whammeow | DigiTech Whammy |
 | ToneKitty Meowdulator | original: turns notes into meows |
 
-Drive pedals with a **REAL CAPTURE** tag run captures of the real pedal: Tabby Screamer (TS Mini at drive 0 and 5, Tudor N), Catnaur (Klon-type at gain 6 and max, Keith B), Pawcision Drive (Tudor N), RAT Catcher (GuitarML), Dis-Paw-tion (DS-1 at gain 6 and max, Keith B), Heavy Mewtal (HM-2 at three settings, Peter N), Big Fluff (Little Big Muff, GuitarML). The Mews Driver, O.C. Kitty and Furr Face are circuit models, because no freely shareable captures of those turned up.
+Drive pedals with a **REAL CAPTURE** tag run captures of the real pedal: Tabby Screamer (TS9 captured across its whole DRIVE knob, GuitarML), Pawcision Drive (Phillipe P), RAT Catcher (GuitarML), Dis-Paw-tion (DS-1 at gain 6 and max, Keith B), Heavy Mewtal (HM-2 at three settings, Peter N), Big Fluff (Little Big Muff, GuitarML). **The Catnaur is a full circuit model of the Klon Centaur**, built from the values in Jatin Chowdhury's open-source KlonCentaur project, because the shareable Klon-type captures had defects you could hear as a whine on bright notes. Every part of it moves with GAIN, clean path included, like the real one. The Mews Driver, O.C. Kitty and Furr Face are circuit models, because no freely shareable captures of those turned up.
 
 **Your own pedal captures:** right-click any drive pedal to get or load captures, or drop `.nam` files or a `.zip` on it. Pick up to 8 settings of the same pedal at once and DRIVE moves between them. If the file names say the gain (like `gain 6` or `drive@3`), each lands at that spot on the knob; otherwise they are spread from cleanest to dirtiest. Level and Tone keep working. Tone3000 has large sets for the OCD, Blues Driver, Fuzz Face and more.
 

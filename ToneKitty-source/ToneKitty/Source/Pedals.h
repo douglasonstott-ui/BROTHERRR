@@ -2,6 +2,7 @@
 #include "Dsp.h"
 #include "Pitch.h"
 #include "PedNet.h"
+#include "Centaur.h"
 #include <atomic>
 namespace tk {
 enum PedalId { pGate, pComp, pWah, pScreamer, pKlown, pBlues, pOcduh, pPrecise, pRat, pTorsion, pMeddle, pMuffin, pFarce, pEq, pPhase, pChorus, pFlange, pCopy, pTime, pVerb, pWhammy, pMeow, kNumPedals };
@@ -13,7 +14,7 @@ struct Line { std::vector<float> b; int w = 0, mask = 0; void size (int n) { int
 
 class Pedal {
 public:
-    void prepare (double sr) { fs = sr; for (int c = 0; c < 2; ++c) { dl[c].size ((int) (sr * 1.3)); } fdnReady = false; initVerb(); ps.prepare (sr); for (auto& s : sm) s.rate (sr, 18.0f); lvl.rate (sr, 12.0f); xf.rate (sr, 8.0f); xf.snap (0); os.stages = 2; type = -1; }
+    void prepare (double sr) { fs = sr; for (int c = 0; c < 2; ++c) { dl[c].size ((int) (sr * 1.3)); } fdnReady = false; initVerb(); ps.prepare (sr); for (auto& s : sm) s.rate (sr, 18.0f); lvl.rate (sr, 12.0f); xf.rate (sr, 8.0f); xf.snap (0); os.stages = 2; ct.prepare (sr * 4); type = -1; }
     // type and switch changes fade out, swap, then fade in: no clicks while you audition pedals
     int kind() const { return type; }
     void set (int newType, bool isOn, const float* knobs) { want = newType; on = isOn; if (std::memcmp (p, knobs, sizeof p) != 0) { std::memcpy (p, knobs, sizeof p); dirty = true; } }
@@ -44,7 +45,7 @@ public:
 private:
     std::atomic<PedNets*> fresh { nullptr }, junk { nullptr }; std::unique_ptr<PedNets> nets; std::atomic<int> have { -1 }; Biquad cT[3]; int snapNow = -1; // tone controls around a captured pedal, neutral where it was captured
     static inline float hard (float x, float k = 0.12f) { const float a = std::abs (x); if (a < 1.0f - k) return x; const float t = (a - (1.0f - k)) / (2.0f * k); const float y = t >= 1.0f ? 1.0f : (1.0f - k) + 2.0f * k * (t - 0.5f * t * t); return x < 0 ? -y : y; }
-    void clear() { for (auto& f : f_) f = Biquad(); ps.reset(); mt = 1; me1 = mk = h1 = h2 = 0; clickHp = Biquad(); dirty = true; since = 1 << 20; armed = true; pend = false; for (float& v : mdb) v = -120; cnt = 0; for (auto& o : o_) o.reset(); os.reset(); env = env2 = 0; ph = 0; for (auto& d : dl) d.clear(); fb[0] = fb[1] = 0; for (auto& a : apz) a = 0; snap = true; if (type == pVerb) initVerb(); }
+    void clear() { for (auto& f : f_) f = Biquad(); ps.reset(); mt = 1; me1 = mk = h1 = h2 = 0; clickHp = Biquad(); dirty = true; since = 1 << 20; armed = true; pend = false; for (float& v : mdb) v = -120; cnt = 0; for (auto& o : o_) o.reset(); os.reset(); ct.reset(); env = env2 = 0; ph = 0; for (auto& d : dl) d.clear(); fb[0] = fb[1] = 0; for (auto& a : apz) a = 0; snap = true; if (type == pVerb) initVerb(); }
     void update() {
         const double of = fs * 4; const float q0 = p[0], q1 = p[1], q2 = p[2], q3 = p[3], q4 = p[4]; const auto lev = [] (float v, float mx) { return v < 0.01f ? 0.0f : db ((v - 0.5f) * 2.0f * mx); };
         switch (type) {
@@ -52,7 +53,7 @@ private:
             case pComp: lvl.t = lev (q0, 14); amt = q1; break;
             case pWah: lvl.t = 1; amt = q1; break;
             case pScreamer: o_[0].set (of, 720); gn = (float) (51e3 + 500e3 * std::pow (q0, 1.7)) / 4.7e3f; o_[1].set (of, 9500 - 3500 * q0); o_[2].set (of, 1150); f_[1].hs (fs, 1500, 1.5 + (q1 - 0.5f) * 20, 0.7); f_[2].hp (fs, 28, 0.7); lvl.t = lev (q2, 12) * .40f; break;
-            case pKlown: gn = 2.0f + 70.0f * q0 * q0; amt = q0; o_[0].set (of, 110); o_[1].set (of, 6500); f_[0].hs (fs, 1000, (q1 - 0.55f) * 18, 0.6); f_[1].lp (fs, 5200, .55); f_[2].ls (fs, 110, 7.5); lvl.t = lev (q2, 12) * .55f; break;
+            case pKlown: ct.set (q0, q1); lvl.t = lev (q2, 12) * .30f; break;
             case pBlues: gn = 3.0f + 130.0f * q0 * q0; o_[0].set (of, 120); o_[1].set (of, 6800); f_[0].ls (fs, 130, 2.5); f_[1].hs (fs, 1700, (q1 - 0.55f) * 20, 0.6); lvl.t = lev (q2, 12) * 0.29f; break;
             case pOcduh: gn = 4.0f + 160.0f * q0 * q0; o_[0].set (of, 95); o_[1].set (of, 7500); f_[0].lp (fs, 1500 * std::pow (8.0, q1), 0.6); f_[1].peak (fs, 900, 0.7, 2.0); lvl.t = lev (q2, 12) * 0.18f; break;
             case pPrecise: gn = 13.0f + 130.0f * q0 * q0; o_[0].set (of, 180 + 900 * q1); o_[1].set (of, 7000); f_[0].peak (fs, 1100, 0.6, 1.5); f_[1].hs (fs, 2400, -3.5 + (q2 - 0.55f) * 20, 0.6); f_[2].hp (fs, 22 + 40 * q1, .6); lvl.t = lev (q4, 12) * .38f; thr = -90.0f + q3 * 55.0f; relK = (float) std::exp (-1.0 / (fs * 0.03)); break;
@@ -94,7 +95,7 @@ private:
             case pComp: { const float s = x * (4.0f + 26.0f * amt); const float a = std::abs (s) * env2g(); env += (a - env) * (a > env ? 0.0050f : 0.00008f); const float g = 1.0f / (1.0f + std::max (0.0f, env * 7.0f - 0.35f)); compG = g; const float mk = 1.0f + 5.0f * amt; l = sat (l * g * mk * 0.7f) * 1.43f * lvl.v; r = st ? sat (r * g * mk * 0.7f) * 1.43f * lvl.v : l; return; }
             case pWah: { env += (std::abs (x) - env) * (std::abs (x) > env ? 0.01f : 0.0004f); const float pos = clamp01 (p[0] * (1 - p[2]) + p[2] * clamp01 (env * 4.5f) + (p[2] > 0.01f ? p[0] * 0.2f * p[2] : 0.0f)); env2 += (pos - env2) * 0.002f; if (++cnt % 16 == 0) { const double f = 380 * std::pow (5.2, env2); f_[0].bp (fs, f, 2.2 + 5.5 * amt); f_[1].set (f_[0].b0, 0, f_[0].b2, 1, f_[0].a1, f_[0].a2); } l = f_[0] (x) * (2.6f + 1.6f * amt) + x * 0.08f; r = l; return; }
             case pScreamer: { const float y = os.run (x, [this] (float v) { const float h = o_[0].hp (v); return o_[2].lp (v * .8f + o_[1].lp (0.42f * sat (h * gn * 4.0f))); }); l = f_[2] (f_[1] (y)) * lvl.v; break; }
-            case pKlown: { const float y = os.run (x, [this] (float v) { const float h = o_[0].hp (v); return o_[1].lp (0.36f * hard (h * gn, 0.5f)); }); l = f_[2] (f_[1] (f_[0] (x * (1.15f - 0.75f * amt) + y * (0.35f + 0.85f * amt)))) * lvl.v; break; }
+            case pKlown: l = os.run (x, [this] (float v) { return (float) ct.tick (v * 1.8); }) * lvl.v; break; // 0 dBFS = 1.8 V, where its compression lines up with captures of Klon-type pedals
             case pBlues: { const float y = os.run (x, [this] (float v) { float h = o_[0].hp (v) * std::sqrt (gn) * 1.6f; h = sat (h + 0.18f) - 0.178f; h = o_[1].lp (h) * std::sqrt (gn) * 0.42f; return 0.55f * (sat (h - 0.12f) + 0.119f); }); l = f_[1] (f_[0] (y)) * lvl.v; break; }
             case pOcduh: { const float y = os.run (x, [this] (float v) { return o_[1].lp (0.6f * hard (o_[0].hp (v) * gn, 0.35f)); }); l = f_[1] (f_[0] (y)) * lvl.v; break; }
             case pPrecise: { const float k = p[3] > 0.02f ? gate (x, 1.0f) : 1.0f; const float y = os.run (x, [this] (float v) { const float h = o_[0].hp (v); return v * 1.15f + o_[1].lp (0.40f * sat (h * gn * 2.4f)); }); l = f_[2] (f_[1] (f_[0] (y))) * lvl.v * k; break; }
@@ -145,7 +146,7 @@ private:
         shim.push (0.5f * (wl + wr)); const float win = (float) fs * 0.055f; sph += 1.0f / win; if (sph >= 1) sph -= 1; float p2 = sph + 0.5f; if (p2 >= 1) p2 -= 1; const auto w = [] (float v) { const float q = std::sin ((float) kPi * v); return q * q; }; shv = shim.at (2 + win * (1 - sph)) * w (sph) + shim.at (2 + win * (1 - p2)) * w (p2);
         const float mx = sm[2].next(); l += (wl + 0.7f * shv * amt) * mx * 1.1f; r += (wr + 0.7f * shv * amt) * mx * 1.1f; if (! st) r = l;
     }
-    double fs = 48000; int type = -1, want = -1, cnt = 0; bool on = false, dirty = true, snap = true; float p[8] {}; Biquad f_[8]; OnePole o_[4]; OverSampler<2> os; Smooth sm[3], lvl, xf; Line dl[2];
+    double fs = 48000; int type = -1, want = -1, cnt = 0; bool on = false, dirty = true, snap = true; float p[8] {}; Biquad f_[8]; OnePole o_[4]; OverSampler<2> os; Centaur ct; Smooth sm[3], lvl, xf; Line dl[2];
     float env = 0, env2 = 0, ph = 0, fb[2] {}, apz[4] {}, gn = 1, amt = 0, mixv = 0, rate = 1, thr = -60, relK = 0.999f, decay = .5f;
 };
 }
