@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Sasquash VERSION 1.0.0)
+project(Sasquash VERSION 1.1.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -31,7 +31,7 @@ if(MSVC)
   target_compile_options(Sasquash PRIVATE $<$<CONFIG:Release>:/Ob3>)
 endif()
 target_compile_definitions(Sasquash PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(Sasquash PRIVATE SasquashAssets juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(Sasquash PRIVATE SasquashAssets juce::juce_audio_utils juce::juce_opengl
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
 add_executable(engine_test Tests/engine_test.cpp)

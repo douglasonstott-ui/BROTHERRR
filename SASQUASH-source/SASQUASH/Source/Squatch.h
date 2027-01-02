@@ -2,6 +2,7 @@
 // Everything is in the paintings' own 1344 x 756 space. Drawing is software with SSE2, so no graphics driver is involved.
 #pragma once
 #include <vector>
+#include <memory>
 #include <string>
 #include <cstdint>
 #include <cmath>
@@ -43,29 +44,35 @@ public:
     void setOutput (int want) { outW = std::max (672, std::min (W, want)) / 8 * 8; outH = (outW * H + W / 2) / W; }
 
     void shuffle (uint32_t s) { seed = s | 1u; }
-    void setArt (const Img& colour, const Img& alpha, const Img& swamp)
+    struct Art { int aw = 0, ah = 0; std::vector<u32> atlas, bg; };                                     // prepared once and shared by every window
+    static std::shared_ptr<const Art> makeArt (const Img& colour, const Img& alpha, const Img& swamp)
     {
-        aw = colour.w; ah = colour.h; atlas.resize (colour.px.size());
-        for (size_t i = 0; i < atlas.size(); ++i) { const u32 al = alpha.px[i] & 255u, q = colour.px[i]; auto p = [&] (int s) { return (((q >> s) & 255u) * al + 127u) / 255u << s; }; atlas[i] = al << 24 | p (16) | p (8) | p (0); }   // premultiplied
-        bg.resize ((size_t) (W * H));
+        auto a = std::make_shared<Art>(); a->aw = colour.w; a->ah = colour.h; a->atlas.resize (colour.px.size());
+        for (size_t i = 0; i < a->atlas.size(); ++i) { const u32 al = alpha.px[i] & 255u, q = colour.px[i]; auto p = [&] (int s) { return (((q >> s) & 255u) * al + 127u) / 255u << s; }; a->atlas[i] = al << 24 | p (16) | p (8) | p (0); }   // premultiplied
+        a->bg.resize ((size_t) (W * H));
         for (int j = 0; j < H; ++j) for (int i = 0; i < W; ++i)
-        { const float dx = ((float) i / W - .5f) * 1.05f, dy = (float) j / H - .5f, k = .88f - (dx * dx + dy * dy) * .42f; const u32 q = swamp.px[(size_t) (j * swamp.w + i)]; auto p = [&] (int s) { return (u32) ((float) ((q >> s) & 255u) * k + .5f) << s; }; bg[(size_t) (j * W + i)] = 0xff000000u | p (16) | p (8) | p (0); }
-        buildMeshes(); for (auto& q : embers) q = { rnd (0, W), rnd (0, H), rnd (10, 34), rnd (0, 6), rnd (.03f, .085f) };
+        { const float dx = ((float) i / W - .5f) * 1.05f, dy = (float) j / H - .5f, k = .88f - (dx * dx + dy * dy) * .42f; const u32 q = swamp.px[(size_t) (j * swamp.w + i)]; auto p = [&] (int s) { return (u32) ((float) ((q >> s) & 255u) * k + .5f) << s; }; a->bg[(size_t) (j * W + i)] = 0xff000000u | p (16) | p (8) | p (0); }
+        return a;
+    }
+    void setArt (std::shared_ptr<const Art> a)
+    {
+        art = std::move (a); aw = art->aw; ah = art->ah; buildMeshes(); for (auto& q : embers) q = { rnd (0, W), rnd (0, H), rnd (10, 34), rnd (0, 6), rnd (.03f, .085f) };
         out = idleBase(); for (auto& q : vel) q = 0;
     }
-    bool ready() const { return ! atlas.empty(); }
+    void setArt (const Img& c, const Img& a, const Img& b) { setArt (makeArt (c, a, b)); }
+    bool ready() const { return art != nullptr; }
 
     // ---- what the window asks for and shows
     std::atomic<int> wanted { -1 };                                              // -1: he picks his own moves. Otherwise an index into MOVES
     std::atomic<bool> half { false };
-    struct View { static constexpr int COLS = 300; float low[COLS] {}, all[COLS] {}; float marks[64] {}, ticks[32] {}; int nm = 0, nt = 0, move = -1; float bpm = 0; bool dancing = false, halved = false; };
+    struct View { static constexpr int COLS = 300; float low[COLS] {}, all[COLS] {}; float marks[64] {}, ticks[32] {}; int nm = 0, nt = 0, move = -1; float bpm = 0; bool dancing = false, halved = false; float slide = 0; };
     View view() const                                                            // call with the same lock that guards step()
     {
         View q; const int64_t c0 = col; for (int i = 0; i < View::COLS; ++i) { const auto k = (size_t) ((c0 - View::COLS + 1 + i) & 511); q.low[i] = cLow[k]; q.all[i] = cAll[k]; }
         auto place = [&] (float t) { return 1.f - (tv - t) / (View::COLS * COLT); };
         for (auto t : marks) if (place (t) > 0 && q.nm < 64) q.marks[q.nm++] = place (t);
         for (auto t : ticks) if (place (t) > 0 && q.nt < 32) q.ticks[q.nt++] = place (t);
-        q.move = nowMove; q.dancing = dancing && lock >= 2; q.bpm = 60.f / T; q.halved = half.load(); return q;
+        q.move = nowMove; q.dancing = dancing && lock >= 2; q.bpm = 60.f / T; q.halved = half.load(); q.slide = tv / COLT - (float) col; return q;
     }
     bool resting() const { return ! dancing && W_ <= 0 && actI < 0; }
 
@@ -75,11 +82,29 @@ public:
         advanceColumns(); Hit hit; const bool got = listen (dt, src, hit); think (dt, got ? &hit : nullptr);
     }
 
-    void render (u32* dst, int strideIn, float dt)
+    // For the graphics card: the same puppet as a list of textured triangles in painting coordinates. Colours are already multiplied by alpha, and alpha 0 means added light.
+    struct GV { float x, y, u, v, r, g, b, a; };
+    void build (std::vector<GV>& to, float dt) { to.clear(); sink = &to; S_ = 1; camera(); scene (dt); sink = nullptr; }
+    float energy() const { return clamp (kickS, 0, 1); } float cameraY() const { return camY; } float cameraZ() const { return camZ; } float time() const { return tv; }
+    const Art& pictures() const { return *art; }
+
+    // Opening the window: live through the last eight seconds of drums in a few milliseconds, so he is already on the beat in the very first frame.
+    void catchUp (const Ear& src)
     {
-        D = dst; stride = strideIn; S_ = (float) outW / (float) W; const float k = kickS;
-        camY = k * 1.6f; camZ = 1.02f + k * .008f; background (clamp (k, 0, 1));
-        auto white = [] (float al) { return Mod { 1, 1, 1, al }; }; (void) white;
+        const auto now = src.w.load (std::memory_order_acquire); const uint32_t n = std::min<uint32_t> (now, 3960) / 8 * 8; auto past = std::make_unique<Ear>();
+        for (uint32_t i = now - n; i != now;) { for (int k = 0; k < 8; ++k, ++i) past->push (src.lo[i & (Ear::N - 1)], src.hi[i & (Ear::N - 1)]); step (8 * Ear::BLK, *past); }
+        rings.clear(); splashes.clear(); drops.clear(); puffs.clear(); stinks.clear(); primed = false;
+    }
+
+    // For the processor, when there is no graphics card to lean on
+    void render (u32* dst, int strideIn, float dt) { D = dst; stride = strideIn; S_ = (float) outW / (float) W; camera(); background (energy()); scene (dt); }
+
+private:
+    std::vector<GV>* sink = nullptr;
+    void camera() { camY = kickS * 1.6f; camZ = 1.02f + kickS * .008f; }
+    void scene (float dt)
+    {
+        const float k = kickS;
         if (dancing && ringBeat != beat) { ringBeat = beat; if (haveFeet) for (auto& f : feet) if (f.y > 660) rings.push_back ({ f.x, 0, .8f }); }
         eachLive (rings, dt, .9f, [&] (Ring& q, float f) { quad (RING, q.x, 704, q.s * (.45f + f * 1.5f), q.s * (.4f + f * 1.1f), 0, { .78f, .86f, .76f, .75f * (1 - f) * (1 - f) }); });
         figure();
@@ -251,7 +276,7 @@ private:
         breath += dt / 5.4f; const float bq = breath - std::floor (breath), b = bq < .42f ? smooth (bq / .42f) : bq < .5f ? 1.f : 1 - smooth ((bq - .5f) / .5f);
         if (bq > .5f && ! exhaled) { exhaled = true; for (int i = 0; i < 7; ++i) puffs.push_back ({ i % 2 ? 1.f : -1.f, (float) -i * .07f, rnd (1.3f, 2), rnd (8, 26), rnd (14, 32), rnd (.25f, .5f) }); } if (bq < .4f) exhaled = false;
         Layers lay, rl; Pose tg = rest (dt, rl); lay = rl; { const float g = b * (1 - W_ * .6f), t = tv; float* v = tg.v; v[ch] += .042f * g; v[sq] += .016f * g; v[L (ly)] -= 8 * g; v[R (ly)] -= 8 * g; v[L (a)] += 2.2f * g; v[R (a)] += 2.2f * g; v[hy] -= 1.5f * g; v[nod] += .10f - .16f * g; v[r] += std::sin (t * .42f) * .8f; v[hr] += std::sin (t * .31f + 1) * 1.6f; v[ht] += std::sin (t * .23f) * .35f; v[x] += std::sin (t * .42f) * 4; v[pt] += std::sin (t * .42f) * .8f; }
-        W_ = clamp (W_ + (dancing ? dt / (T * 2.6f) : -dt / 1.5f), 0, 1);
+        W_ = clamp (W_ + (dancing ? dt / (T * 1.4f) : -dt / 1.5f), 0, 1);
         if (B.m)
         {
             // the clock leans gently toward the drums, it never jumps
@@ -355,7 +380,7 @@ private:
 
     // ======================== 5. drawing
     std::vector<u32> still; int stillW = 0; float stillEn = -1, stillZ = 0, stillY = 0;
-    std::vector<u32> atlas, bg; int aw = 0, ah = 0, outW = 1120, outH = 630, stride = 0; u32* D = nullptr; float S_ = 1, camY = 0, camZ = 1;
+    std::shared_ptr<const Art> art; int aw = 0, ah = 0, outW = 1120, outH = 630, stride = 0; u32* D = nullptr; float S_ = 1, camY = 0, camZ = 1;
     static constexpr float SIZE = .93f, FLOOR = 655; bool stage = true;                                // he and his splashes stand a little further back, clear of the controls
     P2 screen (P2 p) const { if (stage) p = { 672 + (p.x - 672) * SIZE, FLOOR + (p.y - 705) * SIZE }; return { ((p.x - 672) * camZ + 672) * S_, ((p.y - 378 - camY) * camZ + 378) * S_ }; }
     static inline __m128i fetch (const u32* s, int st, int fu, int fv)                                  // bilinear, four 16-bit channels
@@ -380,7 +405,7 @@ private:
                 int fy = (int) ((py - .5f + wob[(size_t) i] * wt) * 65536); const int ey = (int) ((py - .5f + wob[(size_t) i + 1] * wt) * 65536), dy = (ey - fy) / 8;
                 for (int k = 0; k < 8; k += 2)
                 {
-                    auto one = [&] { const int cx = std::max (0, std::min (fx, top)), cy = std::max (0, std::min (fy, bot)); fx += dx; fy += dy; return fetch (bg.data() + (size_t) (cy >> 16) * W + (cx >> 16), W, (cx >> 8) & 255, (cy >> 8) & 255); };
+                    auto one = [&] { const int cx = std::max (0, std::min (fx, top)), cy = std::max (0, std::min (fy, bot)); fx += dx; fy += dy; return fetch (art->bg.data() + (size_t) (cy >> 16) * W + (cx >> 16), W, (cx >> 8) & 255, (cy >> 8) & 255); };
                     const __m128i p0 = one(), p1 = one(), q = _mm_srli_epi16 (_mm_mullo_epi16 (_mm_unpacklo_epi64 (p0, p1), gain), 7); _mm_storel_epi64 ((__m128i*) (d + k), _mm_or_si128 (_mm_packus_epi16 (q, zero), full));
                 }
             }
@@ -399,7 +424,7 @@ private:
             const int x0 = std::max (0, (int) std::ceil (xa - .5f)), x1 = std::min (outW, (int) std::ceil (xb - .5f)); if (x0 >= x1) continue; const float ox = (float) x0 + .5f - p.x, oy = yc - p.y; int fu = (int) ((p.u + ux * ox + uy * oy - .5f) * 65536), fv = (int) ((p.v + vx * ox + vy * oy - .5f) * 65536); u32* d = D + (size_t) yy * (size_t) stride + x0;
             for (int i = x0; i < x1; ++i, ++d, fu += du, fv += dv)
             {
-                const int cu = std::max (0, std::min (fu, mu)), cv = std::max (0, std::min (fv, mv)); const u32* s = atlas.data() + (size_t) (cv >> 16) * (size_t) aw + (cu >> 16); if (((s[0] | s[1] | s[aw] | s[aw + 1]) >> 24) == 0) continue;
+                const int cu = std::max (0, std::min (fu, mu)), cv = std::max (0, std::min (fv, mv)); const u32* s = art->atlas.data() + (size_t) (cv >> 16) * (size_t) aw + (cu >> 16); if (((s[0] | s[1] | s[aw] | s[aw + 1]) >> 24) == 0) continue;
                 __m128i c4 = fetch (s, aw, (cu >> 8) & 255, (cv >> 8) & 255); if (! plain) c4 = _mm_srli_epi16 (_mm_mullo_epi16 (c4, mod), 8);
                 const __m128i bk = _mm_unpacklo_epi8 (_mm_cvtsi32_si128 ((int) *d), zero); if (light) { *d = (u32) _mm_cvtsi128_si32 (_mm_packus_epi16 (_mm_add_epi16 (bk, c4), zero)) | 0xff000000u; continue; }
                 const int al = _mm_extract_epi16 (c4, 3); if (al >= 254) { *d = (u32) _mm_cvtsi128_si32 (_mm_packus_epi16 (c4, zero)) | 0xff000000u; continue; } const __m128i iv = _mm_set1_epi16 ((short) (256 - al - (al >> 7)));
@@ -408,14 +433,17 @@ private:
         }
     }
     static __m128i modOf (Mod q) { const float al = std::abs (q.a); auto f = [] (float v) { return (short) (int) (clamp (v, 0, 1) * 256.f + .5f); }; return _mm_setr_epi16 (f (q.b * al), f (q.g * al), f (q.r * al), f (al), 0, 0, 0, 0); }
+    void hand (const SV& q, const Mod& c) { const float al = std::abs (c.a); sink->push_back ({ q.x, q.y, q.u / (float) aw, q.v / (float) ah, clamp (c.r, 0, 1) * al, clamp (c.g, 0, 1) * al, clamp (c.b, 0, 1) * al, c.a < 0 ? 0.f : al }); }
     void draw (int i, Mod q = { 1, 1, 1, 1 })
     {
         const __m128i mod = modOf (q); const bool plain = q.r == 1 && q.g == 1 && q.b == 1 && q.a == 1; const auto& ms = mesh[i]; static thread_local std::vector<SV> sv; sv.resize (ms.v.size()); for (size_t k = 0; k < sv.size(); ++k) { const P2 p = screen (ms.v[k].o); sv[k] = { p.x, p.y, ms.v[k].u, ms.v[k].v }; }
+        if (sink) { for (auto t : ms.t) hand (sv[t], q); return; }
         for (size_t k = 0; k + 2 < ms.t.size(); k += 3) triangle (sv[ms.t[k]], sv[ms.t[k + 1]], sv[ms.t[k + 2]], mod, plain, false);
     }
     void quad (int i, float px, float py, float sx, float sy, float rot, Mod q)
     {
         if (std::abs (q.a) < .004f) return; const auto& p = PARTS[i]; const float cs = std::cos (rot), sn = std::sin (rot); SV v[4]; for (int k = 0; k < 4; ++k) { const float fx = k == 1 || k == 2 ? 1.f : 0.f, fy = k > 1 ? 1.f : 0.f, aa = (p.x + p.w * fx - p.s[0]) * sx, bb = (p.y + p.h * fy - p.s[1]) * sy; const P2 g = screen ({ px + aa * cs - bb * sn, py + aa * sn + bb * cs }); v[k] = { g.x, g.y, p.u + p.w * fx, p.v + p.h * fy }; }
+        if (sink) { for (int t : { 0, 1, 2, 0, 2, 3 }) hand (v[t], q); return; }
         const __m128i mod = modOf (q); triangle (v[0], v[1], v[2], mod, false, q.a < 0); triangle (v[0], v[2], v[3], mod, false, q.a < 0);
     }
 };

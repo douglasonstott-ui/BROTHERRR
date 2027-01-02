@@ -45,6 +45,10 @@ Double-click a control to reset it. Hold Shift for fine moves.
 
 Every one expects a level set by LISTEN, so press that first.
 
+## Graphics
+
+Everything that moves is drawn by the graphics card at your monitor's refresh rate. If the driver refuses, the plugin falls back to the processor by itself. To switch by hand, open the **His moves** menu and untick **Draw with the graphics card**.
+
 ## How it works
 
 Input > mode > Mix > Thump > Sizzle > Neve desk > Output
